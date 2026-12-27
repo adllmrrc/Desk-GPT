@@ -11,6 +11,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12-1c2333?style=for-the-badge&logo=python&logoColor=ffd43b)](https://www.python.org/)
 [![Ollama](https://img.shields.io/badge/Ollama-Local_LLM-1c2333?style=for-the-badge)](https://ollama.com/)
 [![100% Local](https://img.shields.io/badge/100%25_Local-No_Telemetry-0a1020?style=for-the-badge&logo=shield&logoColor=9b7bff)](#-security--privacy)
+[![Backend tests](https://github.com/adllmrrc/Desk-GPT/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/adllmrrc/Desk-GPT/actions/workflows/backend-tests.yml)
 [![License](https://img.shields.io/badge/License-MIT-9b7bff?style=for-the-badge)](LICENSE)
 
 [Overview](#-overview) · [Screenshots](#-screenshots) · [Features](#-features) · [Architecture](#-architecture) · [Getting started](#-getting-started) · [Configuration](#%EF%B8%8F-configuration) · [Testing](#-testing)
