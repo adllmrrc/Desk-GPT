@@ -4,13 +4,13 @@
 
 # Desk GPT
 
-**A local-first AI agent for Windows. It reads, writes and edits files, runs PowerShell commands, uses Git, searches your documents and the web — from a polished desktop app, with nothing leaving your PC.**
+**A local-first AI desktop agent for Windows, combining Ollama inference with file, document, Git and PowerShell workflows. Optional web tools make external requests.**
 
 [![Platform](https://img.shields.io/badge/Platform-Windows-0a1020?style=for-the-badge&logo=windows&logoColor=65e8ff)](https://github.com/adllmrrc/Desk-GPT)
 [![Electron](https://img.shields.io/badge/Electron-45-1c2333?style=for-the-badge&logo=electron&logoColor=9fe8ff)](https://www.electronjs.org/)
 [![Python](https://img.shields.io/badge/Python-3.12-1c2333?style=for-the-badge&logo=python&logoColor=ffd43b)](https://www.python.org/)
 [![Ollama](https://img.shields.io/badge/Ollama-Local_LLM-1c2333?style=for-the-badge)](https://ollama.com/)
-[![100% Local](https://img.shields.io/badge/100%25_Local-No_Telemetry-0a1020?style=for-the-badge&logo=shield&logoColor=9b7bff)](#-security--privacy)
+[![Local inference](https://img.shields.io/badge/Inference-Local-0a1020?style=for-the-badge&logo=shield&logoColor=9b7bff)](#-security--privacy)
 [![Backend tests](https://github.com/adllmrrc/Desk-GPT/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/adllmrrc/Desk-GPT/actions/workflows/backend-tests.yml)
 [![License](https://img.shields.io/badge/License-MIT-9b7bff?style=for-the-badge)](LICENSE)
 
@@ -33,7 +33,7 @@ The app is built like a product, not a demo:
 
 ### Why Desk GPT?
 
-- **100% local & private** — No API key, no telemetry, no cloud calls. Everything runs on `127.0.0.1`.
+- **Local model inference** — Ollama runs over loopback without a hosted model API. Web search and reader tools use external network requests.
 - **Real computer control** — 34 built-in tools: files, PowerShell, Python runner, Git, web search/reader, document Q&A, code symbol index.
 - **Two approval modes** — *Manual* (confirmation card before every sensitive action, sandboxed `workspace/`) or *Auto* (full autonomy, no modal, full disk access with critical-folder guards).
 - **Tuned for small GPUs** — Context compaction, clean retries, tool-result compression and memory tuning built for an 8 GB laptop GPU running a 9B model.
@@ -125,8 +125,8 @@ The app is built like a product, not a demo:
 
 ## 🔒 Security & Privacy
 
-- **No telemetry, no cloud.** The backend listens on no port; the model is reached only on a local loopback port.
-- **Two approval modes** (HUD switch **APPROBATION**):
+- **Local inference and storage.** The backend uses a local process connection and reaches Ollama on a loopback port. Web tools may communicate with external services; do not include sensitive information in web queries.
+- **Two approval modes** (HUD switch **APPROBATION**): Manual is the recommended default. Auto mode can run commands and modify files without individual prompts; use it only in a controlled environment and keep backups.
 
 | | **Manual** | **Auto** |
 |---|---|---|
