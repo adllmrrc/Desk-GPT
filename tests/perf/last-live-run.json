@@ -1,0 +1,27 @@
+{
+  "ts": "2026-12-25T11:58:20.508Z",
+  "runs": 1,
+  "effects": "normal",
+  "theme": "neon",
+  "totalEvalTokens": 175,
+  "totalEvalMs": 4679,
+  "weightedTps": 37.4,
+  "elapsedTotalS": 19.8,
+  "summaries": [
+    {
+      "run": 1,
+      "elapsed": 19.8,
+      "primeMs": 10096,
+      "taskMs": 8793,
+      "calls": 4,
+      "approvals": 2,
+      "maxTotal": 2836,
+      "evalTokens": 175,
+      "evalMs": 4679.4,
+      "tps": 37.4,
+      "tools": 3,
+      "effects": "normal",
+      "theme": "neon"
+    }
+  ]
+}

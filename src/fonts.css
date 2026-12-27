@@ -1,0 +1,27 @@
+/* Polices embarquées (woff2 variables, sous-ensemble latin, hors ligne).
+   Licences SIL Open Font License 1.1 :
+   - Orbitron (titres / identité futuriste) — Matt McInerney & The Orbitron Project Authors
+   - Inter (texte du chat, très lisible) — The Inter Project Authors
+   - JetBrains Mono (code) — The JetBrains Mono Project Authors
+   Les fichiers sources sont dans assets/fonts/. */
+@font-face {
+  font-family: 'Orbitron';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('../assets/fonts/orbitron.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/inter.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('../assets/fonts/jetbrains-mono.woff2') format('woff2');
+}

@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Private runtime data (conversations, memory, indexed docs, logs)
+data/
+logs/
+workspace/
+PROGRESS.md
+
+# Test artifacts
+tests/screenshots/
+tests/perf/tmp-*.json
+
+# Logs / temp / OS files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+.env
+
+# Local backups / perf text dumps
+*.previous
+tests/perf/*.txt

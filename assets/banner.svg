@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="330" viewBox="0 0 1100 330">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#070b16"/>
+      <stop offset="1" stop-color="#121a2e"/>
+    </linearGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#7fe7ff"/>
+      <stop offset="1" stop-color="#9b7bff"/>
+    </linearGradient>
+    <radialGradient id="glow1">
+      <stop stop-color="#65e8ff" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#65e8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2">
+      <stop stop-color="#8b5cf6" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#a8ecff"/>
+      <stop offset=".45" stop-color="#65b8ff"/>
+      <stop offset="1" stop-color="#7c5cff" stop-opacity=".15"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1100" height="330" rx="18" fill="url(#bg)"/>
+  <ellipse cx="900" cy="40" rx="320" ry="200" fill="url(#glow1)"/>
+  <ellipse cx="70" cy="330" rx="300" ry="170" fill="url(#glow2)"/>
+
+  <g stroke="#1b2740" stroke-width="1" opacity=".55">
+    <path d="M0 82H1100M0 164H1100M0 246H1100"/>
+    <path d="M137 0V330M275 0V330M412 0V330M550 0V330M687 0V330M825 0V330M962 0V330"/>
+  </g>
+
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="40" y="52" font-size="13" letter-spacing="3.5" fill="#7fe7ff" font-weight="700">LOCAL-FIRST / WINDOWS AI AGENT</text>
+
+    <text x="38" y="138" font-size="58" font-weight="800" fill="#f1f5f9" letter-spacing="1">DESK <tspan fill="url(#title)">GPT</tspan></text>
+    <text x="40" y="180" font-size="23" fill="#b9c8df">Local AI that acts on your PC.</text>
+
+    <path d="M40 206H560" stroke="#2b3b58"/>
+
+    <g font-size="11" font-weight="700" letter-spacing="1.6">
+      <rect x="40" y="226" width="92" height="28" rx="8" fill="#0d1526" stroke="#2c4166"/>
+      <text x="56" y="244" fill="#9fe8ff">ELECTRON</text>
+      <rect x="142" y="226" width="78" height="28" rx="8" fill="#0d1526" stroke="#2c4166"/>
+      <text x="158" y="244" fill="#9fe8ff">PYTHON</text>
+      <rect x="230" y="226" width="78" height="28" rx="8" fill="#0d1526" stroke="#2c4166"/>
+      <text x="247" y="244" fill="#c4b5fd">OLLAMA</text>
+      <rect x="318" y="226" width="88" height="28" rx="8" fill="#0d1526" stroke="#2c4166"/>
+      <text x="334" y="244" fill="#c4b5fd">RANA 9B</text>
+      <rect x="416" y="226" width="84" height="28" rx="8" fill="#0d1526" stroke="#2c4166"/>
+      <text x="432" y="244" fill="#7fe7ff">34 TOOLS</text>
+    </g>
+
+    <text x="40" y="292" font-size="11" letter-spacing="2.4" fill="#8ea0bd">FILES · POWERSHELL · GIT · DOCUMENTS · WEB</text>
+
+    <!-- HUD concept illustration -->
+    <rect x="762" y="34" width="304" height="262" rx="20" fill="#0a1222" stroke="#2b4166"/>
+    <text x="782" y="60" font-size="10" letter-spacing="2" fill="#7f92b3">SESSION ACTIVE</text>
+    <circle cx="914" cy="176" r="34" fill="url(#core)"/>
+    <g fill="none" stroke="#3a6f92">
+      <circle cx="914" cy="176" r="78" stroke-dasharray="4 7" opacity=".8"/>
+      <circle cx="914" cy="176" r="56" stroke="#65e8ff" opacity=".55"/>
+      <circle cx="914" cy="176" r="96" stroke="#7c5cff" opacity=".35"/>
+    </g>
+    <g fill="#9fe8ff">
+      <circle cx="856" cy="126" r="3"/>
+      <circle cx="988" cy="146" r="2.5"/>
+      <circle cx="962" cy="238" r="2"/>
+    </g>
+    <path d="M914 160l14 8v16l-14 8-14-8v-16z" fill="#0a1222" stroke="#bfefff" stroke-width="2"/>
+    <path d="M914 168v16M907 176h14" stroke="#bfefff" stroke-width="2"/>
+
+    <rect x="782" y="236" width="92" height="38" rx="10" fill="#0d1728" stroke="#274063"/>
+    <circle cx="796" cy="255" r="4" fill="#3ddc97"/>
+    <text x="806" y="259" font-size="10" fill="#cbd5e1">Modèle prêt</text>
+    <rect x="884" y="236" width="80" height="38" rx="10" fill="#0d1728" stroke="#274063"/>
+    <text x="896" y="252" font-size="9" letter-spacing="1.2" fill="#7f92b3">CTX</text>
+    <text x="896" y="266" font-size="11" fill="#dbe6f5">4096</text>
+    <rect x="974" y="236" width="74" height="38" rx="10" fill="#0d1728" stroke="#274063"/>
+    <text x="985" y="252" font-size="9" letter-spacing="1.2" fill="#7f92b3">MODE</text>
+    <text x="985" y="266" font-size="11" fill="#dbe6f5">AUTO</text>
+
+    <text x="1066" y="318" font-size="9" letter-spacing="1.8" fill="#6f81a0" text-anchor="end">CONCEPT ILLUSTRATION / NOT A SCREENSHOT</text>
+  </g>
+</svg>

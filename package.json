@@ -1,0 +1,22 @@
+{
+  "name": "desk-gpt",
+  "productName": "Desk GPT",
+  "version": "1.0.0",
+  "description": "Desk GPT - assistant IA local pour Windows (Ollama + RANA 9B)",
+  "main": "main.js",
+  "private": true,
+  "author": "Desk GPT",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "setup:workspace": ".venv\\Scripts\\python.exe scripts\\setup_workspace.py",
+    "test:ui": "node tests/ui.e2e.mjs",
+    "test:ui:live": "node tests/buggy_moyenne.e2e.mjs",
+    "test:ui:smoke": "node tests/ui-smoke.mjs",
+    "test:backend": ".venv\\Scripts\\python.exe -m pytest tests\\backend -q"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "playwright-core": "1.66.1"
+  }
+}

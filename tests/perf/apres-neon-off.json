@@ -1,0 +1,147 @@
+{
+  "label": "apres-neon-off",
+  "seconds": 10,
+  "ts": "2026-12-25T12:03:22.148Z",
+  "samples": 5,
+  "ui": {
+    "theme": "neon",
+    "effects": "off",
+    "booted": true,
+    "hasFx": true,
+    "canvas": true
+  },
+  "summary": {
+    "appCpuPct": {
+      "avg": 0.3,
+      "max": 0.3,
+      "min": 0.2
+    },
+    "appWsMB": {
+      "avg": 525.3,
+      "max": 570,
+      "min": 503
+    },
+    "appPrivMB": {
+      "avg": 481,
+      "max": 563,
+      "min": 438
+    },
+    "ramFreeGB": {
+      "avg": 1.7,
+      "max": 1.8,
+      "min": 1.7
+    },
+    "fps": {
+      "avg": 121,
+      "max": 123,
+      "min": 120
+    },
+    "sysCpuPct": {
+      "avg": 6,
+      "max": 9,
+      "min": 3
+    },
+    "gpuUtilPct": {
+      "avg": 0,
+      "max": 0,
+      "min": 0
+    },
+    "vramUsedMB": {
+      "avg": 5207,
+      "max": 5207,
+      "min": 5207
+    },
+    "gpuPowerW": {
+      "avg": 1.5,
+      "max": 1.5,
+      "min": 1.5
+    },
+    "gpuTempC": {
+      "avg": 47,
+      "max": 47,
+      "min": 47
+    }
+  },
+  "raw": [
+    {
+      "t": "2.1",
+      "appCpuPct": 0,
+      "appWsMB": 576,
+      "appPrivMB": 613,
+      "procs": 4,
+      "ramFreeGB": 1.68,
+      "ramTotalGB": 15.21,
+      "fps": 118,
+      "sysCpuPct": 2,
+      "gpuUtilPct": 0,
+      "vramUsedMB": 5207,
+      "vramTotalMB": 8188,
+      "gpuPowerW": 1.52,
+      "gpuTempC": 47
+    },
+    {
+      "t": "3.4",
+      "appCpuPct": 0.2,
+      "appWsMB": 574,
+      "appPrivMB": 571,
+      "procs": 4,
+      "ramFreeGB": 1.7,
+      "ramTotalGB": 15.21,
+      "fps": 114,
+      "sysCpuPct": null,
+      "gpuUtilPct": 0,
+      "vramUsedMB": 5207,
+      "vramTotalMB": 8188,
+      "gpuPowerW": 1.5,
+      "gpuTempC": 47
+    },
+    {
+      "t": "6.0",
+      "appCpuPct": 0.3,
+      "appWsMB": 570,
+      "appPrivMB": 563,
+      "procs": 4,
+      "ramFreeGB": 1.7,
+      "ramTotalGB": 15.21,
+      "fps": 120,
+      "sysCpuPct": 3,
+      "gpuUtilPct": 0,
+      "vramUsedMB": 5207,
+      "vramTotalMB": 8188,
+      "gpuPowerW": 1.5,
+      "gpuTempC": 47
+    },
+    {
+      "t": "7.2",
+      "appCpuPct": 0.2,
+      "appWsMB": 503,
+      "appPrivMB": 442,
+      "procs": 4,
+      "ramFreeGB": 1.77,
+      "ramTotalGB": 15.21,
+      "fps": 120,
+      "sysCpuPct": null,
+      "gpuUtilPct": 0,
+      "vramUsedMB": 5207,
+      "vramTotalMB": 8188,
+      "gpuPowerW": 1.5,
+      "gpuTempC": 47
+    },
+    {
+      "t": "9.8",
+      "appCpuPct": 0.3,
+      "appWsMB": 503,
+      "appPrivMB": 438,
+      "procs": 4,
+      "ramFreeGB": 1.76,
+      "ramTotalGB": 15.21,
+      "fps": 123,
+      "sysCpuPct": 9,
+      "gpuUtilPct": 0,
+      "vramUsedMB": 5207,
+      "vramTotalMB": 8188,
+      "gpuPowerW": 1.5,
+      "gpuTempC": 47
+    }
+  ]
+}
