@@ -1462,6 +1462,12 @@
       try {
         const res = await window.desk.request('chat.send', { conversation_id: cid, text });
         if (!state.runId) state.runId = res.run_id;
+        // Renseigne l'identifiant du message utilisateur enregistré : sans lui,
+        // Régénérer ne retrouve pas le bon message et l'export l'ignore.
+        if (res && res.user_message && state.activeId === cid) {
+          const pending = [...state.messages].reverse().find((m) => m && m.role === 'user' && m.id == null);
+          if (pending) Object.assign(pending, res.user_message);
+        }
         if (!state.current && state.streaming) beginStreamingTurn();
       } catch (err) {
         state.streaming = false;
@@ -1628,6 +1634,13 @@
       }
       case 'assistant_done': {
         if (ev.conversation_id !== state.activeId || !ev.message) break;
+        // Garde la liste en mémoire alignée sur la base : Régénérer, Forker
+        // et l'export Markdown travaillent sur state.messages.
+        const doneIdx = ev.message.id == null
+          ? -1
+          : state.messages.findIndex((m) => m && m.id != null && m.id === ev.message.id);
+        if (doneIdx >= 0) state.messages[doneIdx] = ev.message;
+        else state.messages.push(ev.message);
         finalizeAssistant(ev.message);
         break;
       }
