@@ -13,6 +13,21 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
     return max(lo, min(hi, value))
 
 
+def _env_float(name: str, default: float, lo: float, hi: float) -> float:
+    try:
+        value = float(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        value = default
+    return max(lo, min(hi, value))
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on", "oui")
+
+
 ROOT = Path(os.environ.get("DESK_GPT_ROOT", Path(__file__).resolve().parent.parent)).resolve()
 WORKSPACE = ROOT / "workspace"
 DATA_DIR = ROOT / "data"
@@ -28,14 +43,21 @@ MODEL = os.environ.get("DESK_GPT_MODEL", "rana-local:latest")
 # context is the largest value that loads reliably. 16384 used to push
 # llama-server into std::bad_alloc. Keep these tunable via environment.
 NUM_CTX = _env_int("DESK_GPT_NUM_CTX", 4096, 2048, 32768)
-NUM_PREDICT = _env_int("DESK_GPT_NUM_PREDICT", 1024, 128, 8192)
+# 2048 rather than 1024: a long write_file was often cut mid-JSON (truncated
+# tool arguments) before the file content was complete.
+NUM_PREDICT = _env_int("DESK_GPT_NUM_PREDICT", 4096, 128, 8192)
+# Lower creativity for tool/code work: fewer rewrites of files that only needed
+# a small edit. Tunable via environment.
+TEMPERATURE = _env_float("DESK_GPT_TEMPERATURE", 0.0, 0.0, 1.5)
+PRESENCE_PENALTY = _env_float("DESK_GPT_PRESENCE_PENALTY", 0.0, 0.0, 2.0)
 MAX_TOOL_STEPS = 10
 MAX_READ_CHARS = 14000
 MAX_TOOL_OUTPUT_CHARS = 6000
 
-# Prompt budget (characters). Base prompt (system + tool schemas) is about
-# 1800 tokens; 4200 chars of history leaves room for the answer in 4096 ctx.
-_BASE_HISTORY_CHARS = _env_int("DESK_GPT_MAX_HISTORY_CHARS", 4200, 1200, 60000)
+# Prompt budget (characters). Base prompt (system + core tool schemas) is now
+# shorter (~1200 tokens); 5200 chars of history leaves room for the answer in
+# 4096 ctx.
+_BASE_HISTORY_CHARS = _env_int("DESK_GPT_MAX_HISTORY_CHARS", 5200, 1200, 60000)
 MAX_HISTORY_CHARS = (
     _BASE_HISTORY_CHARS
     if "DESK_GPT_MAX_HISTORY_CHARS" in os.environ
@@ -51,7 +73,9 @@ KEEP_RECENT_TOOL_RESULTS = 2
 
 # Clean retries of a failed LLM call (never re-runs an executed tool).
 RETRY_ATTEMPTS = _env_int("DESK_GPT_RETRY_ATTEMPTS", 4, 1, 8)
-RELOAD_AFTER_LLM_CALLS = _env_int("DESK_GPT_RELOAD_CALLS", 6, 0, 100)
+# 0 = keep the model loaded between steps (reload only on memory errors).
+# Reloading a 9B model every 6 calls cost tens of seconds per run.
+RELOAD_AFTER_LLM_CALLS = _env_int("DESK_GPT_RELOAD_CALLS", 0, 0, 100)
 
 MAX_MEMORY_IN_PROMPT = 40
 MAX_MEMORY_PROMPT_CHARS = _env_int("DESK_GPT_MEMORY_CHARS", 900, 200, 4000)
@@ -63,18 +87,29 @@ APP_VERSION = "1.0.0"
 MAX_STEP_TIMEOUT_S = _env_int("DESK_GPT_MAX_STEP_TIMEOUT_S", 120, 10, 900)
 # Durée maximale d'un run complet (agent loop), au-delà de quoi on finalise.
 MAX_TOTAL_RUNTIME_S = _env_int("DESK_GPT_MAX_TOTAL_RUNTIME_S", 600, 30, 3600)
+# Plafond de commandes exécutées pendant un même run (garde-fou anti-dérive).
+MAX_COMMANDS_PER_RUN = _env_int("DESK_GPT_MAX_COMMANDS", 60, 1, 500)
+# Mode simulation : aucune action réelle (écriture, commande, git…), seulement un aperçu.
+DRY_RUN = _env_bool("DESK_GPT_DRY_RUN", False)
+# Relance automatique unique d'un run resté « en cours » (plan non coché).
+AUTO_CONTINUE = _env_bool("DESK_GPT_AUTO_CONTINUE", True)
+AUTO_CONTINUE_MAX = _env_int("DESK_GPT_AUTO_CONTINUE_MAX", 1, 0, 3)
+# Une étape à la fois : l'agent s'arrête après chaque étape validée.
+STEP_BY_STEP = _env_bool("DESK_GPT_STEP_BY_STEP", False)
+# Relecture finale par un second passage du modèle avant la réponse finale.
+FINAL_REVIEW = _env_bool("DESK_GPT_FINAL_REVIEW", True)
+# Reprise automatique au démarrage d'un run laissé « running » par un crash.
+AUTO_RESUME = _env_bool("DESK_GPT_AUTO_RESUME", True)
+# Surveillance des fichiers du workspace (réindexation automatique).
+FILE_WATCHER = _env_bool("DESK_GPT_FILE_WATCHER", True)
+# Dossiers supplémentaires autorisés hors workspace (séparés par os.pathsep).
+ALLOWED_DIRS: list[str] = [p for p in os.environ.get("DESK_GPT_ALLOWED_DIRS", "").split(os.pathsep) if p.strip()]
 
 # ------------------------------------------------------------------ mode approbation
 # Mode manuel (défaut) : chaque outil nécessite une confirmation explicite.
 # Mode auto : TOUS les outils s'exécutent sans modale, quel que soit leur risque
 # (écriture, suppression, commande shell, web, git, mémoire). Le bac à sable
 # workspace reste actif.
-def _env_bool(name: str, default: bool) -> bool:
-    raw = os.environ.get(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in ("1", "true", "yes", "on", "oui")
-
 AUTO_APPROVE_MODE = _env_bool("DESK_GPT_AUTO_APPROVE", False)
 
 # Outils « sûrs » (lecture, écriture ciblée dans le workspace) : sert à la
@@ -90,6 +125,11 @@ AUTO_APPROVE_TOOLS = {
     "update_plan",
     "write_file",
     "edit_file",
+    "edit_files",
+    "rename_symbol",
+    "run_tests",
+    "search_code",
+    "ask_user",
     # Écriture ciblée / navigation sûre (ajoutée pour l'autonomie).
     "make_dirs",
     "copy_file",
@@ -108,6 +148,12 @@ AUTO_APPROVE_TOOLS = {
     "read_env",
     "list_installed_packages",
     "undo_last_edit",
+    "read_files",
+    "apply_patch",
+    "wait_for_port",
+    "create_document",
+    "browser_check",
+    "analyze_image",
 }
 
 # Aucun outil n'est exclu du mode auto (comportement agent autonome).

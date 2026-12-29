@@ -45,7 +45,53 @@ def _kill_tree(proc: subprocess.Popen[bytes]) -> None:
         pass
 
 
-def run_shell(command: str, cwd: Path, timeout: int, cancel_event: threading.Event) -> dict[str, Any]:
+def _wrapped_command(command: str) -> str:
+    return (
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "$OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "$ErrorActionPreference = 'Continue'; " + command
+    )
+
+
+def start_shell_background(command: str, cwd: Path, log_path: Path) -> dict[str, Any]:
+    """Lance une commande PowerShell en arrière-plan ; sa sortie va dans log_path."""
+    command = (command or "").strip()
+    if not command:
+        raise ValueError("Commande vide.")
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell") or "powershell.exe"
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["NO_COLOR"] = "1"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    flags = _CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    try:
+        log_fh = log_path.open("ab")
+        proc = subprocess.Popen(
+            [
+                powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-Command", _wrapped_command(command),
+            ],
+            cwd=str(cwd),
+            stdin=subprocess.DEVNULL,
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            env=env,
+            creationflags=flags,
+        )
+        log_fh.close()
+    except OSError as exc:
+        return {"ok": False, "error": f"Lancement en arrière-plan impossible : {exc}"}
+    return {"ok": True, "pid": proc.pid}
+
+
+def run_shell(
+    command: str,
+    cwd: Path,
+    timeout: int,
+    cancel_event: threading.Event,
+    env_extra: dict[str, str] | None = None,
+) -> dict[str, Any]:
     command = (command or "").strip()
     if not command:
         raise ValueError("Commande vide.")
@@ -53,11 +99,7 @@ def run_shell(command: str, cwd: Path, timeout: int, cancel_event: threading.Eve
         raise ValueError("Commande trop longue (4000 caractères maximum).")
     powershell = shutil.which("powershell.exe") or shutil.which("powershell") or "powershell.exe"
     # Force UTF-8 console output for Python and PowerShell text.
-    wrapped = (
-        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
-        "$OutputEncoding = [System.Text.Encoding]::UTF8; "
-        "$ErrorActionPreference = 'Continue'; " + command
-    )
+    wrapped = _wrapped_command(command)
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
@@ -65,6 +107,10 @@ def run_shell(command: str, cwd: Path, timeout: int, cancel_event: threading.Eve
     env["GIT_PAGER"] = "cat"
     env["PAGER"] = "cat"
     env["GIT_TERMINAL_PROMPT"] = "0"
+    if env_extra:
+        for key, value in env_extra.items():
+            if value:
+                env[str(key)] = str(value)
     flags = _CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     started = time.monotonic()
     try:

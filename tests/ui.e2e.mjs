@@ -31,6 +31,12 @@ function assert(cond, message) {
   if (!cond) throw new Error(message);
 }
 
+// Les thèmes (Dark GPT notamment) affichent certains titres en majuscules via CSS :
+// on compare le texte rendu sans tenir compte de la casse ni des espaces multiples.
+function norm(value) {
+  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 async function waitFor(fn, label, timeout = 6000) {
   const start = Date.now();
   let lastErr = null;
@@ -215,7 +221,7 @@ try {
   await step('Nouvelle discussion crée et active une discussion', async () => {
     await page.locator(T('new-chat')).click();
     await waitFor(async () => (await page.locator(T('conv-item')).count()) === 1, '1 discussion');
-    assert((await text(T('chat-title'))).trim() === 'Nouvelle discussion', 'titre par défaut attendu');
+    assert(norm(await text(T('chat-title'))) === 'nouvelle discussion', 'titre par défaut attendu');
     assert(await page.locator(T('rename-chat')).isEnabled(), 'Renommer actif');
     assert(await page.locator(T('delete-chat')).isEnabled(), 'Supprimer actif');
     await waitVisible(T('empty-state'));
@@ -229,7 +235,7 @@ try {
     assert((await page.locator(T('rename-input')).inputValue()) === 'Nouvelle discussion', 'titre prérempli');
     await page.keyboard.press('Escape');
     await waitHidden(T('rename-overlay'));
-    assert((await text(T('chat-title'))).trim() === 'Nouvelle discussion', 'titre inchangé après Échap');
+    assert(norm(await text(T('chat-title'))) === 'nouvelle discussion', 'titre inchangé après Échap');
   });
 
   await step('renommage par le bouton du header (Enregistrer)', async () => {
@@ -238,10 +244,10 @@ try {
     await page.locator(T('rename-input')).fill('Calcul de moyenne');
     await page.locator(T('rename-save')).click();
     await waitHidden(T('rename-overlay'));
-    await waitFor(async () => (await text(T('chat-title'))).trim() === 'Calcul de moyenne', 'titre du header');
+    await waitFor(async () => norm(await text(T('chat-title'))) === 'calcul de moyenne', 'titre du header');
     await waitToast('Discussion renommée.');
     assert(
-      (await page.locator(`${T('conv-item')} .conv-title`).first().innerText()).trim() === 'Calcul de moyenne',
+      norm(await page.locator(`${T('conv-item')} .conv-title`).first().innerText()) === 'calcul de moyenne',
       'titre dans la liste'
     );
     await shot('03-renamed.png');
@@ -256,14 +262,14 @@ try {
     await page.locator(T('rename-input')).fill('Titre abandonné');
     await page.locator(T('rename-cancel')).click();
     await waitHidden(T('rename-overlay'));
-    assert((await text(T('chat-title'))).trim() === 'Calcul de moyenne', 'titre inchangé après Annuler');
+    assert(norm(await text(T('chat-title'))) === 'calcul de moyenne', 'titre inchangé après Annuler');
     await item.hover();
     await item.locator(T('conv-rename')).click();
     await waitVisible(T('rename-overlay'));
     await page.locator(T('rename-input')).fill('Calcul de moyenne');
     await page.locator(T('rename-input')).press('Enter');
     await waitHidden(T('rename-overlay'));
-    await waitFor(async () => (await text(T('chat-title'))).trim() === 'Calcul de moyenne', 'titre après Entrée');
+    await waitFor(async () => norm(await text(T('chat-title'))) === 'calcul de moyenne', 'titre après Entrée');
   });
 
   // ---------------------------------------------------------------- 4. recherche
@@ -277,7 +283,7 @@ try {
     await page.locator(T('rename-input')).fill('Discussion A');
     await page.locator(T('rename-save')).click();
     await waitHidden(T('rename-overlay'));
-    await waitFor(async () => (await text(T('chat-title'))).trim() === 'Discussion A', 'titre Discussion A');
+    await waitFor(async () => norm(await text(T('chat-title'))) === 'discussion a', 'titre Discussion A');
     // Créer "Recette de crêpes".
     await page.locator(T('new-chat')).click();
     await waitFor(async () => (await page.locator(T('conv-item')).count()) === 3, '3 discussions');
@@ -286,14 +292,14 @@ try {
     await page.locator(T('rename-input')).fill('Recette de crêpes');
     await page.locator(T('rename-input')).press('Enter');
     await waitHidden(T('rename-overlay'));
-    await waitFor(async () => (await text(T('chat-title'))).trim() === 'Recette de crêpes', 'titre Recette');
+    await waitFor(async () => norm(await text(T('chat-title'))) === 'recette de crêpes', 'titre Recette');
 
     // Recherche "moyenne" -> seule "Calcul de moyenne" reste.
     const search = page.locator(T('conversation-search'));
     await search.fill('moyenne');
     await waitFor(async () => (await page.locator(T('conv-item')).count()) === 1, '1 résultat pour « moyenne »');
     assert(
-      (await page.locator(T('conv-item')).first().innerText()).includes('Calcul de moyenne'),
+      norm(await page.locator(T('conv-item')).first().innerText()).includes('calcul de moyenne'),
       'résultat attendu Calcul de moyenne'
     );
     await shot('04-search.png');
@@ -341,23 +347,23 @@ try {
     await waitHidden(T('confirm-overlay'));
     await waitFor(async () => (await page.locator(T('conv-item')).count()) === 2, '2 discussions restantes');
     await waitToast('Discussion supprimée.');
-    assert((await text(T('conversation-list'))).includes('Discussion A') === false, 'Discussion A supprimée');
+    assert(norm(await text(T('conversation-list'))).includes('discussion a') === false, 'Discussion A supprimée');
   });
 
   await step('supprimer la discussion active par le bouton du header', async () => {
-    assert((await text(T('chat-title'))).trim() === 'Recette de crêpes', 'discussion active attendue');
+    assert(norm(await text(T('chat-title'))) === 'recette de crêpes', 'discussion active attendue');
     await page.locator(T('delete-chat')).click();
     await waitVisible(T('confirm-overlay'));
     assert((await text('#confirm-message')).includes('Recette de crêpes'), 'message attendu');
     await page.locator(T('confirm-cancel')).click();
     await waitHidden(T('confirm-overlay'));
-    assert((await text(T('chat-title'))).trim() === 'Recette de crêpes', 'Annuler conserve la discussion active');
+    assert(norm(await text(T('chat-title'))) === 'recette de crêpes', 'Annuler conserve la discussion active');
     await page.locator(T('delete-chat')).click();
     await waitVisible(T('confirm-overlay'));
     await page.locator(T('confirm-ok')).click();
     await waitHidden(T('confirm-overlay'));
     await waitFor(async () => (await page.locator(T('conv-item')).count()) === 1, '1 discussion restante');
-    await waitFor(async () => (await text(T('chat-title'))).trim() === 'Calcul de moyenne', 'sélection automatique');
+    await waitFor(async () => norm(await text(T('chat-title'))) === 'calcul de moyenne', 'sélection automatique');
     await waitToast('Discussion supprimée.');
     activeId = await page.locator(`${T('conv-item')}.active`).getAttribute('data-id');
     assert(Boolean(activeId), 'discussion active attendue');
@@ -507,7 +513,7 @@ try {
     await waitVisible(T('stop-btn'));
     await waitVisible(`${T('messages')} .message.assistant.streaming`);
     assert(
-      (await page.locator(T('composer-input')).getAttribute('placeholder')).includes('Desk GPT répond'),
+      norm(await page.locator(T('composer-input')).getAttribute('placeholder')).includes('répond'),
       'placeholder pendant la génération'
     );
     await waitFor(async () => await page.locator(T('send-btn')).isDisabled(), 'Envoyer désactivé pendant la génération');
@@ -638,7 +644,14 @@ try {
     await waitFor(async () => (await page.locator(T('conv-item')).count()) === 0, 'aucune discussion');
     await waitVisible(T('empty-state'));
     await waitToast('Discussion supprimée.');
-    assert((await text(T('chat-title'))).trim() === 'Desk GPT', 'titre header réinitialisé');
+    const expectedBrand = await page.evaluate(() => {
+      try {
+        return (window.DeskFX && window.DeskFX.getBrand && window.DeskFX.getBrand().name) || 'Desk GPT';
+      } catch (_) {
+        return 'Desk GPT';
+      }
+    });
+    assert(norm(await text(T('chat-title'))) === norm(expectedBrand), 'titre header réinitialisé');
     assert(await page.locator(T('rename-chat')).isDisabled(), 'Renommer désactivé');
     assert(await page.locator(T('delete-chat')).isDisabled(), 'Supprimer désactivé');
     assert((await text(T('conversation-list'))).includes('Aucune discussion'), 'liste vide');

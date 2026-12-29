@@ -5,6 +5,7 @@ import base64
 import ipaddress
 import re
 import socket
+import unicodedata
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -45,6 +46,67 @@ def _dedupe(results: list[dict[str, str]], limit: int) -> list[dict[str, str]]:
         if len(out) >= limit:
             break
     return out
+
+
+_STOPWORDS = {
+    "the", "and", "for", "with", "from", "how", "what", "who", "why", "where",
+    "les", "des", "une", "aux", "est", "que", "qui", "quoi", "pour", "dans",
+    "sur", "par", "avec", "sans", "comment", "pourquoi", "quel", "quelle",
+}
+
+
+def _fold(text: str) -> str:
+    """Minuscules sans accents, pour comparer requête et résultats."""
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
+
+
+def _query_tokens(query: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9]{3,}", _fold(query))
+    return list(dict.fromkeys(t for t in tokens if t not in _STOPWORDS))
+
+
+def _token_matches(token: str, haystack: str) -> bool:
+    if token in haystack:
+        return True
+    # Pluriel simple : « actualites » doit trouver « actualite ».
+    if token.endswith(("s", "x")) and len(token) > 4 and token[:-1] in haystack:
+        return True
+    return False
+
+
+def _matched_tokens(result: dict[str, str], tokens: list[str]) -> list[str]:
+    haystack = _fold(
+        " ".join((result.get("title") or "", result.get("url") or "", result.get("snippet") or ""))
+    )
+    return [token for token in tokens if _token_matches(token, haystack)]
+
+
+def _is_relevant(matched: list[str], total_tokens: int) -> bool:
+    """Un résultat est gardé s'il partage un mot assez précis avec la requête :
+    deux mots (ou plus), ou un seul mot d'au moins 6 lettres. Un mot commun
+    isolé (« spam », « pour ») ne suffit pas."""
+    if total_tokens <= 1:
+        return bool(matched)
+    if len(matched) >= 2:
+        return True
+    return len(matched) == 1 and len(matched[0]) >= 6
+
+
+def _keep_relevant(results: list[dict[str, str]], query: str) -> list[dict[str, str]]:
+    """Drop results that do not match the query. Les pages anti-bot des
+    moteurs renvoient parfois des liens sans aucun rapport avec la requête.
+    Les résultats les plus pertinents passent en premier."""
+    tokens = _query_tokens(query)
+    if not tokens:
+        return results
+    scored: list[tuple[int, int, int, dict[str, str]]] = []
+    for index, result in enumerate(results):
+        matched = _matched_tokens(result, tokens)
+        if _is_relevant(matched, len(tokens)):
+            scored.append((len(matched), sum(len(t) for t in matched), index, result))
+    scored.sort(key=lambda item: (-item[0], -item[1], item[2]))
+    return [item[3] for item in scored]
 
 
 def _decode_bing_url(url: str) -> str:
@@ -162,9 +224,12 @@ def search_web(query: str, count: int = 5) -> list[dict[str, str]]:
     ]
     for label, func in providers:
         try:
-            results = _dedupe(func(query, count), count)
+            raw = func(query, count)
+            results = _dedupe(_keep_relevant(raw, query), count)
             if results:
                 return results
+            if raw:
+                errors.append(f"{label}: résultats non pertinents")
         except Exception as exc:
             errors.append(f"{label}: {type(exc).__name__}")
     detail = "; ".join(errors) if errors else "aucun résultat"

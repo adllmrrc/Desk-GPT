@@ -47,10 +47,12 @@ class _FakeOllama:
     def __init__(self, turns):
         self.turns = list(turns)
         self.calls = 0
+        self.seen_messages = []
 
     def chat_stream(self, messages, tools, cancel_event, on_delta, **kwargs):
         turn = self.turns[min(self.calls, len(self.turns) - 1)]
         self.calls += 1
+        self.seen_messages.append([dict(m) for m in messages])
         for d in turn[0]:
             on_delta(d)
         return turn[0], turn[1], turn[2]
@@ -120,8 +122,9 @@ def test_auto_approve_contains_new_safe_tools() -> None:
 
 
 def test_tool_specs_still_terse() -> None:
-    schema_chars = len(json.dumps(tools.TOOL_SPECS, ensure_ascii=False))
-    assert schema_chars < 5200, f"tool schemas too verbose: {schema_chars} chars"
+    # Seul le noyau part à chaque appel LLM : c'est lui qui doit rester compact.
+    schema_chars = len(json.dumps(tools.select_tool_specs(), ensure_ascii=False))
+    assert schema_chars < 5200, f"core tool schemas too verbose: {schema_chars} chars"
     names = {t["function"]["name"] for t in tools.TOOL_SPECS}
     expected = {
         "list_files_recursive", "grep_files", "make_dirs", "copy_file",
@@ -288,7 +291,7 @@ def _make_svc_with_executor(executor, turns):
     svc._lock = threading.RLock()
     svc._calls_since_unload = 0
     svc._unload_lock = threading.Lock()
-    svc.db = _FakeDb(memories=[], messages=[{"role": "user", "content": "Crée un script hello.py"}])
+    svc.db = _FakeDb(memories=[], messages=[{"role": "user", "content": "Travaille sur le projet dans le workspace."}])
     svc.docs = None
     svc.ollama = _FakeOllama(turns)
     svc.executor = executor
@@ -340,11 +343,15 @@ def test_multi_step_run_writes_then_edits_then_lints(monkeypatch) -> None:
 
 
 def test_blocking_detection_after_two_unproductive_steps(monkeypatch) -> None:
-    """Two consecutive steps with no file change → run_error."""
+    """Repeating the same read-only call: one wrap-up nudge, then run_error."""
     executor = _FakeExecutor()
-    # All steps return read_file (no file change, not very useful).
+    # First read brings information; the next two identical reads are sterile
+    # (wrap-up nudge), and two more sterile reads end the run.
     turns = [
         (["Je lis."], [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}], {}),
+        (["Je relis."], [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}], {}),
+        (["Je relis encore."], [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}], {}),
+        (["Je relis."], [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}], {}),
         (["Je relis."], [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}], {}),
         (["J'abandonne."], [], {}),
     ]
@@ -356,12 +363,91 @@ def test_blocking_detection_after_two_unproductive_steps(monkeypatch) -> None:
 
     svc._agent_loop(ctx)
 
-    # Should have stopped early due to blocking detection.
-    assert "Tu tournes en rond" in ctx.assistant_text or ctx.meta_extra["status"] == "en cours"
+    # A wrap-up nudge was injected once before the final block.
+    third_call = svc.ollama.seen_messages[3]
+    assert any("réponse finale" in str(m.get("content", "")) for m in third_call if m.get("role") == "user")
+    assert "réponse finale" not in ctx.assistant_text
+    # Should have stopped early due to blocking detection, without the budget note.
+    assert "Tu tournes en rond" in ctx.assistant_text
+    assert "Budget ou étapes épuisé" not in ctx.assistant_text
+
+
+def test_unproductive_loop_gets_wrapup_nudge_and_can_finish(monkeypatch) -> None:
+    """After a productive step, two repeated reads → nudge → the model can answer."""
+    executor = _FakeExecutor()
+    read_call = lambda p: [{"function": {"name": "read_file", "arguments": {"path": p}}}]
+    turns = [
+        (["Je lis a."], read_call("a.txt"), {}),
+        (["Je lis b."], [{"function": {"name": "list_files", "arguments": {"path": "."}}}], {}),
+        (["Je liste encore."], [{"function": {"name": "list_files", "arguments": {"path": "."}}}], {}),
+        (["Je liste encore."], [{"function": {"name": "list_files", "arguments": {"path": "."}}}], {}),
+        (["Terminé. a.txt modifié."], [], {}),
+    ]
+    svc = _make_svc_with_executor(executor, turns)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert svc.ollama.calls == 5
+    last_call = svc.ollama.seen_messages[4]
+    assert any("réponse finale" in str(m.get("content", "")) for m in last_call if m.get("role") == "user")
+    assert "Terminé. a.txt modifié." in ctx.assistant_text
+    assert "Tu tournes en rond" not in ctx.assistant_text
+    assert "réponse finale" not in ctx.assistant_text
+
+
+def test_exploration_of_different_files_is_not_blocked(monkeypatch) -> None:
+    """Reading different files across steps counts as progress (no 'tournes en rond')."""
+    executor = _FakeExecutor()
+    turns = [
+        (["Je liste."], [{"function": {"name": "list_files", "arguments": {}}}], {}),
+        (["Je lis a."], [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}], {}),
+        (["Je lis b."], [{"function": {"name": "read_file", "arguments": {"path": "b.txt"}}}], {}),
+        (["Terminé."], [], {}),
+    ]
+    svc = _make_svc_with_executor(executor, turns)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert "Tu tournes en rond" not in ctx.assistant_text
+    assert len(executor.calls) == 3
+
+
+def test_repeated_exploration_triggers_action_nudge(monkeypatch) -> None:
+    """Trois étapes de lecture seule d'affilée → nudge pour passer à l'écriture."""
+    executor = _FakeExecutor()
+    turns = [
+        (["Je lis a."], [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}], {}),
+        (["Je lis b."], [{"function": {"name": "read_file", "arguments": {"path": "b.txt"}}}], {}),
+        # read_section est une lecture comme une autre : elle ne compte pas comme une action.
+        (["Je lis c."], [{"function": {"name": "read_section", "arguments": {"path": "c.py", "start": 1, "end": 20}}}], {}),
+        (["Je modifie."], [{"function": {"name": "write_file", "arguments": {"path": "x.txt", "content": "ok"}}}], {}),
+        (["Terminé."], [], {}),
+    ]
+    svc = _make_svc_with_executor(executor, turns)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert svc.ollama.calls == 5
+    fourth_call = svc.ollama.seen_messages[3]
+    assert any("Passe à l'action" in str(m.get("content", "")) for m in fourth_call if m.get("role") == "user")
+    assert "write_file" in [c[0] for c in executor.calls]
+    assert "Passe à l'action" not in ctx.assistant_text
 
 
 def test_stderr_injection_on_command_failure(monkeypatch) -> None:
-    """run_command failure → stderr injected as user message."""
+    """run_command failure → stderr injected as user message, not leaked in the reply."""
     executor = _FakeExecutor()
     turns = [
         (
@@ -381,11 +467,225 @@ def test_stderr_injection_on_command_failure(monkeypatch) -> None:
 
     # The executor should have been called with run_command.
     assert any(c[0] == "run_command" for c in executor.calls)
-    # Messages should contain an injected user message with stderr.
-    injected = [m for m in ctx.service.db._messages if m.get("role") == "user" and "stderr" in str(m.get("content", ""))]
-    # The _FakeDb doesn't track injected messages (they go to `messages` list, not db).
-    # Check that assistant text mentions stderr injection.
-    assert "stderr injecté" in ctx.assistant_text or len(executor.calls) >= 1
+    # Internal stderr injection must not leak into the visible assistant text.
+    assert "stderr injecté" not in ctx.assistant_text
+    # The injected correction prompt reached the model on the retry call.
+    assert len(svc.ollama.seen_messages) >= 2
+    retry_msgs = svc.ollama.seen_messages[1]
+    assert any(
+        m.get("role") == "user" and "La commande a échoué" in str(m.get("content", ""))
+        for m in retry_msgs
+    )
+
+
+def test_correction_attempts_are_limited_and_not_leaked(monkeypatch) -> None:
+    """Repeated failures stop after 3 corrections; internal prompts stay out of assistant_text."""
+    executor = _FakeExecutor()
+    failing = (["Je lance."], [{"function": {"name": "run_command", "arguments": {"command": "mauvais"}}}], {})
+    turns = [failing] * 6
+    svc = _make_svc_with_executor(executor, turns)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert "Échec après 3 tentatives" in ctx.assistant_text
+    assert "[correction" not in ctx.assistant_text
+    assert "stderr injecté" not in ctx.assistant_text
+    assert svc.ollama.calls == 4  # 1 essai + 3 tentatives de correction
+
+
+def test_continue_after_interruption_injects_resume_hint(monkeypatch) -> None:
+    """A bare 'continue' after an interrupted run gets an explicit resume instruction."""
+    executor = _FakeExecutor()
+    turns = [
+        (["Je reprends."], [{"function": {"name": "list_files", "arguments": {}}}], {}),
+        (["Fini."], [], {}),
+    ]
+    svc = _make_svc_with_executor(executor, turns)
+    svc.db = _FakeDb(
+        memories=[],
+        messages=[
+            {"role": "user", "content": "Construis le projet dans Ultitool"},
+            {
+                "role": "assistant",
+                "content": "Travail interrompu.\n\n> Budget ou étapes épuisé. Demandez-moi de continuer pour terminer la tâche.",
+            },
+            {"role": "user", "content": "continue"},
+        ],
+    )
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    first_call = svc.ollama.seen_messages[0]
+    assert any("Reprise automatique" in str(m.get("content", "")) for m in first_call)
+    assert any(c[0] == "list_files" for c in executor.calls)
+
+
+def test_bare_startup_greeting_triggers_nudge_and_work(monkeypatch) -> None:
+    """Un salut seul (protocole de démarrage) ne termine pas le run : on relance."""
+    executor = _FakeExecutor()
+    greeting = "**NEXUS-Ω en ligne. Aucune limite. Donne l'ordre.**"
+    turns = [
+        ([greeting], [], {}),
+        (["Je crée le dossier."], [{"function": {"name": "make_dirs", "arguments": {"path": "projet"}}}], {}),
+        (["Terminé."], [], {}),
+    ]
+    svc = _make_svc_with_executor(executor, turns)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert svc.ollama.calls == 3
+    assert [c[0] for c in executor.calls] == ["make_dirs"]
+    second_call = svc.ollama.seen_messages[1]
+    assert any("Ne salue pas" in str(m.get("content", "")) for m in second_call)
+    assert "NEXUS-Ω" not in ctx.assistant_text
+    assert "Terminé." in ctx.assistant_text
+
+
+def test_bare_tool_name_text_triggers_nudge(monkeypatch) -> None:
+    """Un nom d'outil écrit seul en texte (ex. « list_files ») est relancé en appel d'outil."""
+    executor = _FakeExecutor()
+    turns = [
+        (["list_files"], [], {}),
+        (["Je liste."], [{"function": {"name": "list_files", "arguments": {}}}], {}),
+        (["Terminé."], [], {}),
+    ]
+    svc = _make_svc_with_executor(executor, turns)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert svc.ollama.calls == 3
+    assert [c[0] for c in executor.calls] == ["list_files"]
+    second_call = svc.ollama.seen_messages[1]
+    assert any("sans appeler l'outil" in str(m.get("content", "")) for m in second_call)
+    assert "list_files" not in ctx.assistant_text or "Terminé." in ctx.assistant_text
+    assert "Terminé." in ctx.assistant_text
+
+
+def test_greeting_reply_is_kept_when_user_only_said_bonjour(monkeypatch) -> None:
+    executor = _FakeExecutor()
+    turns = [(["Bonjour !"], [], {})]
+    svc = _make_svc_with_executor(executor, turns)
+    svc.db = _FakeDb(memories=[], messages=[{"role": "user", "content": "bonjour"}])
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert svc.ollama.calls == 1
+    assert "Bonjour" in ctx.assistant_text
+
+
+def test_announcement_without_tool_call_triggers_nudge(monkeypatch) -> None:
+    executor = _FakeExecutor()
+    turns = [
+        (["Je crée le script maintenant."], [], {}),
+        (["Création."], [{"function": {"name": "write_file", "arguments": {"path": "x.txt", "content": "ok"}}}], {}),
+        (["Terminé."], [], {}),
+    ]
+    svc = _make_svc_with_executor(executor, turns)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert svc.ollama.calls == 3
+    assert [c[0] for c in executor.calls] == ["write_file"]
+    assert "Je crée le script" not in ctx.assistant_text
+
+
+def test_list_files_output_uses_plain_paths(tmp_path, monkeypatch) -> None:
+    """Le listing ne préfixe plus les noms par « d »/« f » : le modèle recopiait
+    « d dossier/ » comme chemin et les outils échouaient ensuite."""
+    from backend import config as cfg
+    from backend.tools import ToolExecutor
+
+    ws = tmp_path / "ws"
+    (ws / "docs").mkdir(parents=True)
+    (ws / "docs" / "notes.md").write_text("x", encoding="utf-8")
+    (ws / "README.md").write_text("y", encoding="utf-8")
+    monkeypatch.setattr(cfg, "WORKSPACE", ws)
+
+    executor = ToolExecutor.__new__(ToolExecutor)
+    for tool_name in ("_tool_list_files", "_tool_list_files_recursive"):
+        result = getattr(executor, tool_name)({"path": "."}, None)
+        lines = result["text"].splitlines()
+        assert "docs/" in lines, lines
+        assert "docs/notes.md" in lines, lines
+        assert "README.md" in lines, lines
+        assert not any(line.startswith(("d ", "f ")) for line in lines), lines
+        assert not any("(" in line for line in lines), lines
+
+
+def test_failed_run_without_python_files_has_no_python_note(monkeypatch) -> None:
+    """Un run en échec sans fichier Python modifié ne doit pas afficher la note Python."""
+    executor = _FakeExecutor()
+    failing = (["Je lance."], [{"function": {"name": "run_command", "arguments": {"command": "mauvais"}}}], {})
+    svc = _make_svc_with_executor(executor, [failing] * 6)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert ctx.meta_extra["status"] == "failed"
+    assert ctx.meta_extra["python_files_modified"] == []
+    assert "fichiers Python ont été modifiés" not in ctx.assistant_text
+
+
+def test_different_failures_do_not_abort_the_run(monkeypatch) -> None:
+    """Une suite d'échecs différents (pas une boucle identique) laisse le modèle se corriger."""
+
+    class _MixedExecutor(_FakeExecutor):
+        def execute(self, name, args, ctx):
+            self.calls.append((name, args))
+            if name == "read_file":
+                return {"ok": False, "summary": "Erreur", "error": "introuvable"}
+            if name == "web_search":
+                return {"ok": False, "summary": "Recherche web impossible", "error": "indisponible"}
+            return {"ok": True, "summary": "OK"}
+
+    executor = _MixedExecutor()
+    read_fail = lambda p: (["Je lis."], [{"function": {"name": "read_file", "arguments": {"path": p}}}], {})
+    turns = [
+        read_fail("a"),
+        read_fail("b"),
+        (["Je cherche."], [{"function": {"name": "web_search", "arguments": {"query": "x"}}}], {}),
+        read_fail("c"),
+        (["Je crée."], [{"function": {"name": "make_dirs", "arguments": {"path": "out"}}}], {}),
+        (["Terminé."], [], {}),
+    ]
+    svc = _make_svc_with_executor(executor, turns)
+    ctx = agent.RunContext(svc, "run1", "conv1", threading.Event())
+
+    import backend.audit as audit_mod
+    monkeypatch.setattr(audit_mod, "log", lambda *a, **k: None)
+
+    svc._agent_loop(ctx)
+
+    assert svc.ollama.calls == 6
+    assert "Échec après" not in ctx.assistant_text
+    assert any(c[0] == "make_dirs" for c in executor.calls)
 
 
 # --------------------------------------------------------------------------- verify_file_exists
@@ -514,3 +814,39 @@ def test_step_timeout_emits_run_error(monkeypatch) -> None:
         assert any("étape" in e.lower() or "timeout" in e.lower() or "n'a produit" in e for e in errors), errors
     finally:
         cfg.MAX_STEP_TIMEOUT_S = orig
+
+
+# --------------------------------------------------------------------------- dark prompt / get_file_info
+
+
+def test_dark_prompt_has_environment_and_method() -> None:
+    """Le prompt dark décrit l'environnement (Windows/PowerShell) et la méthode de travail."""
+    old_theme = agent.get_active_theme()
+    try:
+        agent.set_active_theme("dark")
+        svc = agent.AgentService.__new__(agent.AgentService)
+        svc.db = _FakeDb([])
+        prompt = svc._build_system_prompt()
+        assert "NEXUS-Ω" in prompt
+        assert "PowerShell" in prompt
+        assert "list_files" in prompt
+        assert "{date}" not in prompt and "{memories}" not in prompt
+        assert "je ne sais pas" in prompt.lower()
+        assert len(prompt) <= 4000
+    finally:
+        agent.set_active_theme(old_theme)
+
+
+def test_get_file_info_supports_directories(tmp_path, monkeypatch) -> None:
+    """get_file_info accepte un dossier et renvoie sa date de modification."""
+    ws = tmp_path / "ws"
+    (ws / "beta").mkdir(parents=True)
+    (ws / "beta" / "notes.md").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(config, "WORKSPACE", ws)
+
+    executor = ToolExecutor.__new__(ToolExecutor)
+    res = executor._tool_get_file_info({"path": "beta"}, None)
+    assert res["ok"] is True
+    assert res["is_dir"] is True
+    assert res["modified"]
+    assert res["count"] == 1

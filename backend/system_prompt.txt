@@ -31,6 +31,7 @@ Nom valide (présent dans la liste) + arguments JSON complets et valides.
 Après chaque résultat : analyse avant l'étape suivante.
 Arguments invalides → reformule avec JSON correct.
 N'appelle jamais un outil inexistant.
+Outils de base seulement : pour le web, git, les documents, la mémoire, JSON, l'environnement ou la copie, appelle `load_tools` avec leurs noms.
 
 STYLE
 Direct, dense, opérationnel, en français.

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, ipcMain, shell, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell, clipboard, Notification, Tray, nativeImage } = require('electron');
 const { spawn, spawnSync, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const fs = require('node:fs');
@@ -24,6 +24,7 @@ if (!gotLock) {
 }
 
 let win = null;
+let tray = null;
 let backendProc = null;
 let quitting = false;
 let nextId = 1;
@@ -42,15 +43,27 @@ const ALLOWED_METHODS = new Set([
   'status',
   'conversations.list', 'conversations.create', 'conversations.get',
   'conversations.rename', 'conversations.delete',
-  'chat.send', 'chat.stop', 'approval.respond',
+  'chat.send', 'chat.stop', 'approval.respond', 'chat.estimate', 'chat.retry',
+  'messages.pin',
   'memory.list', 'memory.add', 'memory.delete', 'memory.clear',
+  'memory.suggestions.list', 'memory.suggestions.approve', 'memory.suggestions.dismiss',
   'docs.list', 'docs.reindex',
-  'mode.get', 'mode.set',
+  'mode.get', 'mode.set', 'permissions.get', 'permissions.set',
+  'conversations.rewind', 'conversations.fork', 'conversations.search_all',
+  'plan.get', 'plan.update',
+  'profile.get', 'profile.set',
+  'prompts.list', 'prompts.add', 'prompts.delete',
+  'model.list', 'model.set',
+  'files.list', 'files.read', 'files.write', 'files.import', 'edit.undo',
+  'audit.export', 'backup.create', 'backup.list', 'backup.restore',
+  'diagnostic.export', 'bench.history', 'run.restore_checkpoint',
   'theme.get', 'theme.set',
   'project.summary',
   'run.list', 'run.get', 'run.resume',
   'jobs.list', 'jobs.get', 'jobs.cancel', 'jobs.create',
   'system_prompt.get', 'system_prompt.save', 'system_prompt.restore',
+  'audit.tail', 'bench.start', 'bench.status',
+  'simulation.get', 'simulation.set',
   'app.shutdown',
 ]);
 
@@ -521,9 +534,9 @@ ipcMain.handle('desk:sys-stats', async () => {
 
 const THEME_CHROME = {
   neon: { color: '#05070f', symbolColor: '#cfefff' },
-  matrix: { color: '#03100a', symbolColor: '#c8ffe0' },
-  red: { color: '#120507', symbolColor: '#ffd9d6' },
-  dark: { color: '#0d0d0f', symbolColor: '#ececf0' },
+  matrix: { color: '#000402', symbolColor: '#b9ffd2' },
+  red: { color: '#100305', symbolColor: '#ffe0b0' },
+  dark: { color: '#040003', symbolColor: '#ffd6dc' },
 };
 
 ipcMain.handle('desk:ui-theme', async (_event, name) => {
@@ -534,9 +547,11 @@ ipcMain.handle('desk:ui-theme', async (_event, name) => {
         win.setTitleBarOverlay({ ...THEME_CHROME[theme], height: 40 });
       }
       win.setBackgroundColor(THEME_CHROME[theme].color);
+      // Le mode sans limite renomme la fenêtre en « Dark GPT ».
+      win.setTitle(theme === 'dark' ? 'Dark GPT' : 'Desk GPT');
     }
   } catch (_) {}
-  // Le thème Dark active le prompt système NEXUS-Ω illimité (system_prompt_dark.txt).
+  // Le mode sans limite active le prompt système NEXUS-Ω illimité (system_prompt_dark.txt).
   try {
     backendRequest('theme.set', { theme }).catch(() => {});
   } catch (_) {}
@@ -555,15 +570,74 @@ ipcMain.handle('desk:copy-text', async (_event, text) => {
   return { ok: true };
 });
 
-ipcMain.handle('desk:mode-get', async () => {
-  const result = await backendRequest('mode.get', {});
-  return { ok: true, auto_approve: result && result.auto_approve };
+ipcMain.handle('desk:notify', async (_event, { title, body }) => {
+  try {
+    if (!Notification.isSupported()) return { ok: false };
+    const n = new Notification({ title: String(title || 'Desk GPT'), body: String(body || '') });
+    n.on('click', () => {
+      if (win && !win.isDestroyed()) {
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+      }
+    });
+    n.show();
+    return { ok: true };
+  } catch (_) {
+    return { ok: false };
+  }
 });
 
-ipcMain.handle('desk:mode-set', async (_event, { enabled }) => {
-  const result = await backendRequest('mode.set', { enabled: Boolean(enabled) });
-  return { ok: true, auto_approve: result && result.auto_approve };
+ipcMain.handle('desk:mode-get', async () => {
+  const result = await backendRequest('mode.get', {});
+  return { ok: true, auto_approve: result && result.auto_approve, level: result && result.level, step_by_step: result && result.step_by_step };
 });
+
+ipcMain.handle('desk:mode-set', async (_event, params) => {
+  const body = params && typeof params === 'object' ? params : { enabled: Boolean(params) };
+  const result = await backendRequest('mode.set', body);
+  return { ok: true, auto_approve: result && result.auto_approve, level: result && result.level, step_by_step: result && result.step_by_step };
+});
+
+ipcMain.handle('desk:tray-status', async (_event, { text } = {}) => {
+  try {
+    if (tray && !tray.isDestroyed()) tray.setToolTip(String(text || 'Desk GPT'));
+    return { ok: true };
+  } catch (_) {
+    return { ok: false };
+  }
+});
+
+function createTray() {
+  if (tray) return;
+  try {
+    const icoPath = path.join(ROOT, 'assets', 'icon.ico');
+    const pngPath = path.join(ROOT, 'assets', 'icon.png');
+    let image = null;
+    if (process.platform === 'win32' && fs.existsSync(icoPath)) image = nativeImage.createFromPath(icoPath);
+    if ((!image || image.isEmpty()) && fs.existsSync(pngPath)) image = nativeImage.createFromPath(pngPath);
+    if (!image || image.isEmpty()) return;
+    tray = new Tray(image);
+    tray.setToolTip('Desk GPT');
+    const menu = Menu.buildFromTemplate([
+      { label: 'Afficher Desk GPT', click: () => showMainWindow() },
+      { type: 'separator' },
+      { label: 'Quitter', click: () => { app.quit(); } },
+    ]);
+    tray.setContextMenu(menu);
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+  } catch (_) {
+    tray = null;
+  }
+}
+
+function showMainWindow() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.focus();
+}
 
 app.on('second-instance', () => {
   if (win) {
@@ -578,6 +652,7 @@ app.whenReady().then(async () => {
   startBackend();
   ensureOllama().catch(() => {});
   createWindow();
+  createTray();
 });
 
 app.on('activate', () => {
@@ -598,6 +673,7 @@ app.on('before-quit', () => {
 });
 
 app.on('will-quit', () => {
+  try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch (_) {}
   killBackend();
 });
 

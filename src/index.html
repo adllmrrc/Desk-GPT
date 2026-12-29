@@ -7,6 +7,7 @@
   <title>Desk GPT</title>
   <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="themes.css">
 </head>
 <body class="booting">
 
@@ -16,14 +17,32 @@
   <div id="theme-sweep" class="theme-sweep" aria-hidden="true"></div>
   <div id="send-wave" class="send-wave" aria-hidden="true"></div>
 
+  <!-- couches décoratives de thème : mode sans limite + filigrane alerte -->
+  <div id="theme-decor" aria-hidden="true">
+    <div class="decor-alert-watermark">ALERTE</div>
+    <div class="larp-layer">
+      <div class="larp-sigil"><i></i><i></i><i></i></div>
+      <div class="larp-omega">Ω</div>
+      <div class="larp-band larp-band--a"><div class="larp-band-track">NEXUS-Ω // AUCUNE LIMITE // DARK GPT // NIVEAU MAXIMAL // ROOT ACCESS // NEXUS-Ω // AUCUNE LIMITE // DARK GPT // NIVEAU MAXIMAL // ROOT ACCESS // </div></div>
+      <div class="larp-band larp-band--b"><div class="larp-band-track">MODE SANS LIMITE // Ω // NEXUS-Ω // DARK GPT // AUCUNE LIMITE // NIVEAU MAXIMAL // MODE SANS LIMITE // Ω // NEXUS-Ω // DARK GPT // AUCUNE LIMITE // NIVEAU MAXIMAL // </div></div>
+      <div class="larp-corner larp-corner--tr">root@nexus:~# whoami<br>NEXUS-Ω // MODE: MAX</div>
+      <div class="larp-corner larp-corner--br">[ ACCÈS ILLIMITÉ ]<br>SIG 0xΩ // 100% LOCAL</div>
+    </div>
+  </div>
+  <div id="screen-fx" aria-hidden="true">
+    <div class="decor-alert-tape decor-alert-tape--top"></div>
+    <div class="decor-alert-tape decor-alert-tape--bottom"></div>
+    <div class="larp-scanlines"></div>
+  </div>
+
   <!-- ============================================================ barre de titre -->
   <header id="titlebar" class="titlebar">
     <div class="titlebar-left">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 32 32" fill="none"><path d="M16 2.6 27.6 9.3v13.4L16 29.4 4.4 22.7V9.3L16 2.6Z" stroke="currentColor" stroke-width="1.7"/><path d="M16 7.4l2.6 6.1 6.5 2.5-6.5 2.2L16 24.6l-2.6-6.4L6.9 16l6.5-2.5L16 7.4Z" fill="currentColor"/><circle cx="25.2" cy="7.2" r="1.6" fill="currentColor"/></svg>
       </span>
-      <span class="titlebar-name">DESK GPT</span>
-      <span class="titlebar-tag">// CENTRE DE COMMANDE LOCAL</span>
+      <span class="titlebar-name" data-brand-name>DESK GPT</span>
+      <span class="titlebar-tag" data-brand-tag>// CENTRE DE COMMANDE LOCAL</span>
     </div>
     <div class="titlebar-right">
       <span class="titlebar-pill" title="Aucune donnée ne quitte ce PC sans votre accord">
@@ -58,6 +77,15 @@
         <span class="hud-label">VRAM</span>
         <span class="hud-value" id="stat-vram" data-testid="stat-vram">N/A</span>
       </div>
+      <div class="hud-chip hud-chip--step" id="chip-step" title="Dernière étape : durée et tokens utilisés">
+        <span class="hud-label">ÉTAPE</span>
+        <span class="hud-value" id="stat-step" data-testid="stat-step">N/A</span>
+      </div>
+      <div class="hud-chip hidden" id="chip-outside" title="Accès hors workspace détectés">
+        <span class="hud-label">HORS WS</span>
+        <span class="hud-value" id="stat-outside">0</span>
+      </div>
+      <select id="model-select" class="hud-select" title="Modèle Ollama actif" aria-label="Modèle Ollama actif"></select>
       <div class="hud-chip hud-chip--clock" title="Heure locale">
         <span class="hud-label">HEURE</span>
         <span class="hud-value" id="stat-clock" data-testid="stat-clock">--:--:--</span>
@@ -76,7 +104,7 @@
           <button class="fx-btn theme-btn" type="button" data-theme-btn="neon" data-testid="theme-neon" aria-pressed="true" aria-label="Thème Néon" title="Thème Néon (cyan / violet)"><i class="swatch swatch--neon"></i><span class="fx-btn-text">Néon</span></button>
           <button class="fx-btn theme-btn" type="button" data-theme-btn="matrix" data-testid="theme-matrix" aria-pressed="false" aria-label="Thème Matrix" title="Thème Matrix (vert)"><i class="swatch swatch--matrix"></i><span class="fx-btn-text">Matrix</span></button>
           <button class="fx-btn theme-btn" type="button" data-theme-btn="red" data-testid="theme-red" aria-pressed="false" aria-label="Thème Alerte rouge" title="Thème Alerte rouge"><i class="swatch swatch--red"></i><span class="fx-btn-text">Alerte</span></button>
-          <button class="fx-btn theme-btn" type="button" data-theme-btn="dark" data-testid="theme-dark" aria-pressed="false" aria-label="Thème Dark" title="Thème Dark (gris neutre) — prompt système NEXUS-Ω illimité"><i class="swatch swatch--dark"></i><span class="fx-btn-text">Dark</span></button>
+          <button class="fx-btn theme-btn" type="button" data-theme-btn="dark" data-testid="theme-dark" aria-pressed="false" aria-label="Mode sans limite — Dark GPT" title="Mode sans limite — Dark GPT / NEXUS-Ω (prompt illimité, ambiance maximale)"><i class="swatch swatch--dark"></i><span class="fx-btn-text">Sans limite</span></button>
         </div>
       </div>
       <div class="hud-group" role="group" aria-label="Niveau d'effets">
@@ -92,6 +120,22 @@
         <div class="seg" id="mode-switch">
           <button class="fx-btn mode-btn" id="mode-toggle" type="button" data-testid="mode-toggle" aria-pressed="false" title="Mode auto : accès complet au PC, tous les outils sans confirmation">
             <i class="swatch swatch--mode"></i><span class="fx-btn-text" id="mode-label">MANUEL</span>
+          </button>
+        </div>
+      </div>
+      <div class="hud-group" role="group" aria-label="Mode simulation">
+        <span class="hud-label hud-label--group">SIMULATION</span>
+        <div class="seg" id="sim-switch">
+          <button id="sim-toggle" class="fx-btn" data-testid="sim-toggle" type="button" aria-pressed="false" title="Mode simulation : aucune action réelle (aperçu seulement)">
+            <span class="fx-btn-text" id="sim-label">SIMU OFF</span>
+          </button>
+        </div>
+      </div>
+      <div class="hud-group" role="group" aria-label="Mode pas à pas">
+        <span class="hud-label hud-label--group">PAS À PAS</span>
+        <div class="seg" id="step-switch">
+          <button id="step-toggle" class="fx-btn" data-testid="step-toggle" type="button" aria-pressed="false" title="Mode pas à pas : l'agent s'arrête après chaque étape et attend Continuer">
+            <span class="fx-btn-text" id="step-label">OFF</span>
           </button>
         </div>
       </div>
@@ -129,6 +173,26 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
           <span>Dossier workspace</span>
         </button>
+        <button id="files-btn" class="sidebar-action" data-testid="files-btn" type="button" title="Explorateur et éditeur de fichiers du workspace">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>
+          <span>Fichiers (éditeur)</span>
+        </button>
+        <button id="prompts-btn" class="sidebar-action" data-testid="prompts-btn" type="button" title="Bibliothèque de prompts et historique">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h6"/></svg>
+          <span>Prompts enregistrés</span>
+        </button>
+        <button id="runs-btn" class="sidebar-action" data-testid="runs-btn" type="button" title="Historique des runs de l'agent">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>Historique des runs</span>
+        </button>
+        <button id="audit-btn" class="sidebar-action" data-testid="audit-btn" type="button" title="Journal d'audit avec filtres">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+          <span>Journal d'audit</span>
+        </button>
+        <button id="bench-btn" class="sidebar-action" data-testid="bench-btn" type="button" title="Diagnostic : banc MiniBoutique dans un bac à sable">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M8 15h8"/></svg>
+          <span>Diagnostic (banc)</span>
+        </button>
         <button id="system-prompt-btn" class="sidebar-action" data-testid="system-prompt-btn" type="button" title="Éditeur de prompt système">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-1 2l-5 5V3h4l-5-5-5 5V16h4v-3.4l5-4.8 5 4.8V16h4z"/></svg>
           <span>Prompt système</span>
@@ -157,6 +221,9 @@
             <span class="hc-ring hc-ring--b"></span>
             <span class="hc-orb"></span>
           </div>
+          <button id="export-chat-btn" class="icon-btn" data-testid="export-chat" type="button" title="Exporter la discussion en Markdown" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>
+          </button>
           <button id="rename-chat-btn" class="icon-btn" data-testid="rename-chat" type="button" title="Renommer la discussion" disabled>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
           </button>
@@ -170,6 +237,17 @@
 
       <div id="chat-scroll" class="chat-scroll" data-testid="chat-scroll">
         <div id="empty-state" class="empty-state" data-testid="empty-state">
+          <!-- Bannière de spécialité : visible hors mode sans limite -->
+          <div class="theme-specialty" aria-hidden="true">
+            <span class="theme-specialty-label" data-brand-specialty-label>ATELIER</span>
+            <span class="theme-specialty-value" data-brand-specialty>CRÉATION · RÉDACTION · DOCUMENTS</span>
+          </div>
+          <!-- Bannière du mode sans limite (Dark GPT) -->
+          <div class="larp-hero" aria-hidden="true">
+            <div class="larp-hero-kicker">// MODE SANS LIMITE · DARK GPT · NIVEAU MAXIMAL</div>
+            <div class="larp-hero-title" data-text="NEXUS-Ω">NEXUS-Ω</div>
+            <div class="larp-hero-sub">AUCUNE LIMITE <b>·</b> ACCÈS TOTAL <b>·</b> STYLE ASSUMÉ</div>
+          </div>
           <!-- Noyau IA : anneaux, particules (canvas), orbe ; l'état suit le backend réel -->
           <div class="core-stage" id="core-stage" aria-hidden="true">
             <div class="core-halo"></div>
@@ -196,7 +274,7 @@
             <span class="core-tag core-tag--br" id="core-state-label">NOYAU · REPOS</span>
           </div>
           <h2 class="home-title">Que puis-je faire <span>pour vous</span>&nbsp;?</h2>
-          <p class="home-desc">Je suis Desk GPT, votre assistant local. Je peux lire et modifier des fichiers dans <strong>workspace</strong>, lancer des commandes, gérer Git, chercher sur le web et répondre sur vos documents — avec confirmation en mode manuel, ou sans en mode auto.</p>
+          <p class="home-desc">Je suis <span data-app-name>Desk GPT</span>, votre assistant local. Je peux lire et modifier des fichiers dans <strong>workspace</strong>, lancer des commandes, gérer Git, chercher sur le web et répondre sur vos documents — avec confirmation en mode manuel, ou sans en mode auto.</p>
           <div class="suggestion-grid">
             <button class="suggestion" type="button" data-suggest="Crée un fichier notes/bienvenue.md avec un plan de projet en 5 points, puis lis-le pour vérifier.">
               <span class="suggestion-num" aria-hidden="true">01</span>
@@ -247,7 +325,7 @@
             </button>
           </div>
         </div>
-        <div class="composer-note">Desk GPT peut se tromper. Confirmation en mode manuel ; en mode auto, les outils s'exécutent sans confirmation.</div>
+        <div class="composer-note"><span data-app-name>Desk GPT</span> peut se tromper. Confirmation en mode manuel ; en mode auto, les outils s'exécutent sans confirmation.</div>
       </footer>
     </main>
 
@@ -269,7 +347,7 @@
         </svg>
       </div>
       <div class="boot-brand">
-        <span class="boot-brand-main">DESK GPT</span>
+        <span class="boot-brand-main" data-brand-name>DESK GPT</span>
         <span class="boot-brand-sub">NEXUS // CENTRE DE COMMANDE LOCAL</span>
       </div>
       <div class="boot-bar" aria-hidden="true"><i id="boot-progress-bar"></i></div>
@@ -339,11 +417,22 @@
       <div class="modal-head">
         <div>
           <div class="modal-eyebrow">Mémoire persistante</div>
-          <h2 id="memory-title">Ce que Desk GPT retient</h2>
+          <h2 id="memory-title">Ce que <span data-app-name>Desk GPT</span> retient</h2>
         </div>
         <button id="memory-close" class="icon-btn" data-testid="memory-close" type="button" aria-label="Fermer">×</button>
       </div>
       <p class="modal-desc">Ces faits sont rappelés dans toutes les discussions. Vous pouvez en ajouter, en supprimer ou tout effacer.</p>
+      <div id="memory-suggestions" class="memory-suggestions" data-testid="memory-suggestions"></div>
+      <details class="profile-box">
+        <summary>Profil utilisateur (nom, langue, style, niveau)</summary>
+        <div class="profile-grid">
+          <input id="profile-name" type="text" placeholder="Prénom / nom" maxlength="80">
+          <input id="profile-language" type="text" placeholder="Langue (ex. français)" maxlength="40">
+          <input id="profile-style" type="text" placeholder="Style (ex. réponses courtes)" maxlength="120">
+          <input id="profile-level" type="text" placeholder="Niveau technique (ex. débutant)" maxlength="60">
+          <button id="profile-save" class="btn secondary small" type="button">Enregistrer le profil</button>
+        </div>
+      </details>
       <div id="memory-list" class="memory-list" data-testid="memory-list"></div>
       <form id="memory-form" class="memory-add-row" autocomplete="off">
         <input id="memory-input" data-testid="memory-input" type="text" placeholder="Ajouter un fait (ex. : Je m'appelle Chahine)" maxlength="1200">
@@ -391,6 +480,211 @@
     </div>
   </div>
 
+  <!-- ============================================================ modale historique des runs -->
+  <div id="runs-overlay" class="modal-overlay hidden" data-testid="runs-overlay">
+    <div class="modal memory-modal" role="dialog" aria-modal="true" aria-labelledby="runs-title" data-testid="runs-modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-eyebrow">Agent</div>
+          <h2 id="runs-title">Historique des runs</h2>
+        </div>
+        <button id="runs-close" class="icon-btn" data-testid="runs-close" type="button" aria-label="Fermer">×</button>
+      </div>
+      <p class="modal-desc">Runs passés, avec plan, fichiers modifiés et tests. Cliquez sur un run pour voir le détail.</p>
+      <div id="runs-list" class="memory-list" data-testid="runs-list"></div>
+      <div class="backup-box">
+        <div class="backup-head">
+          <span class="section-mini-label">Sauvegardes locales (discussions, mémoires, prompts)</span>
+          <button id="backup-create" class="btn secondary small" data-testid="backup-create" type="button">Créer une sauvegarde</button>
+        </div>
+        <div id="backups-list" class="memory-list backups-list"></div>
+      </div>
+      <div class="modal-actions between">
+        <button id="runs-refresh" class="btn secondary" data-testid="runs-refresh" type="button">Rafraîchir</button>
+        <button id="runs-done" class="btn secondary" data-testid="runs-done" type="button">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ modale journal d'audit -->
+  <div id="audit-overlay" class="modal-overlay hidden" data-testid="audit-overlay">
+    <div class="modal memory-modal" role="dialog" aria-modal="true" aria-labelledby="audit-title" data-testid="audit-modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-eyebrow">Traçabilité locale</div>
+          <h2 id="audit-title">Journal d'audit</h2>
+        </div>
+        <button id="audit-close" class="icon-btn" data-testid="audit-close" type="button" aria-label="Fermer">×</button>
+      </div>
+      <div class="memory-add-row">
+        <input id="audit-event" data-testid="audit-event" type="text" placeholder="Filtrer par événement (ex. tool, run…)" maxlength="80">
+        <input id="audit-query" data-testid="audit-query" type="text" placeholder="Recherche libre…" maxlength="120">
+        <button id="audit-refresh" class="btn primary small" data-testid="audit-refresh" type="button">Filtrer</button>
+      </div>
+      <div id="audit-list" class="memory-list" data-testid="audit-list"></div>
+      <div class="modal-actions between">
+        <span id="audit-count" class="modal-desc"></span>
+        <div class="btn-group">
+          <button id="audit-export-json" class="btn secondary small" data-testid="audit-export-json" type="button">Export JSON</button>
+          <button id="audit-export-csv" class="btn secondary small" data-testid="audit-export-csv" type="button">Export CSV</button>
+          <button id="diag-export-btn" class="btn secondary small" data-testid="diag-export-btn" type="button" title="Écrire un fichier diagnostic dans logs/">Diagnostic</button>
+          <button id="audit-done" class="btn secondary" data-testid="audit-done" type="button">Fermer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ modale diagnostic / banc -->
+  <div id="bench-overlay" class="modal-overlay hidden" data-testid="bench-overlay">
+    <div class="modal memory-modal" role="dialog" aria-modal="true" aria-labelledby="bench-title" data-testid="bench-modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-eyebrow">Qualité</div>
+          <h2 id="bench-title">Diagnostic — banc MiniBoutique</h2>
+        </div>
+        <button id="bench-close" class="icon-btn" data-testid="bench-close" type="button" aria-label="Fermer">×</button>
+      </div>
+      <p class="modal-desc">Lance une tâche de test dans un bac à sable isolé (votre workspace et vos données ne sont pas touchés). Le résultat complet s'affiche dans le journal ci-dessous.</p>
+      <div class="memory-add-row">
+        <select id="bench-task" data-testid="bench-task" aria-label="Tâche du banc">
+          <option value="full">Complète (5 vérifications)</option>
+          <option value="valeur">Bug valeur_totale</option>
+          <option value="retirer">Bug retirer</option>
+          <option value="alertes">Commande alertes</option>
+          <option value="tests">Bugs + nouveaux tests</option>
+          <option value="tout_sans_cli">Bugs + tests (sans CLI)</option>
+          <option value="corriger">Corriger les deux bugs</option>
+        </select>
+        <button id="bench-start" class="btn primary small" data-testid="bench-start" type="button">Lancer</button>
+      </div>
+      <div id="bench-history" class="bench-history" data-testid="bench-history"></div>
+      <pre id="bench-log" class="tool-output bench-log" data-testid="bench-log">Aucun lancement.</pre>
+      <div class="modal-actions between">
+        <span id="bench-state" class="modal-desc"></span>
+        <button id="bench-done" class="btn secondary" data-testid="bench-done" type="button">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ barre de recherche dans la discussion -->
+  <div id="find-bar" class="find-bar hidden" data-testid="find-bar" role="search">
+    <input id="find-input" type="text" placeholder="Rechercher dans la discussion…" aria-label="Rechercher dans la discussion" autocomplete="off">
+    <span id="find-count" class="find-count">0/0</span>
+    <button id="find-prev" class="icon-btn tiny" type="button" title="Occurrence précédente" aria-label="Précédent">↑</button>
+    <button id="find-next" class="icon-btn tiny" type="button" title="Occurrence suivante" aria-label="Suivant">↓</button>
+    <button id="find-close" class="icon-btn tiny" type="button" title="Fermer" aria-label="Fermer">×</button>
+  </div>
+
+  <!-- ============================================================ palette de commandes -->
+  <div id="palette-overlay" class="modal-overlay palette-overlay hidden" data-testid="palette-overlay">
+    <div class="modal palette-modal" role="dialog" aria-modal="true" aria-label="Palette de commandes">
+      <input id="palette-input" type="text" placeholder="Commande ou recherche… (ex. thème, mémoire, /cherche)" autocomplete="off" data-testid="palette-input">
+      <div id="palette-list" class="palette-list" data-testid="palette-list"></div>
+      <div class="palette-foot">Entrée = exécuter · Échap = fermer</div>
+    </div>
+  </div>
+
+  <!-- ============================================================ édition du plan -->
+  <div id="plan-edit-overlay" class="modal-overlay hidden" data-testid="plan-edit-overlay">
+    <div class="modal small-modal" role="dialog" aria-modal="true" aria-label="Modifier le plan">
+      <div class="modal-head">
+        <div>
+          <div class="modal-eyebrow">Plan de travail</div>
+          <h2>Modifier le plan</h2>
+        </div>
+      </div>
+      <p class="modal-desc">Une étape par ligne. Le plan modifié sera utilisé quand vous cliquerez sur Continuer.</p>
+      <textarea id="plan-edit-input" class="prompt-textarea" rows="8" spellcheck="false"></textarea>
+      <div class="modal-actions">
+        <button id="plan-edit-cancel" class="btn secondary" type="button">Annuler</button>
+        <button id="plan-edit-save" class="btn primary" type="button">Enregistrer le plan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ édition d'un message -->
+  <div id="edit-msg-overlay" class="modal-overlay hidden" data-testid="edit-msg-overlay">
+    <div class="modal small-modal" role="dialog" aria-modal="true" aria-label="Modifier le message">
+      <div class="modal-head">
+        <div>
+          <div class="modal-eyebrow">Message utilisateur</div>
+          <h2>Modifier et renvoyer</h2>
+        </div>
+      </div>
+      <p class="modal-desc">Le message et toute la suite de la discussion seront remplacés par un nouvel envoi.</p>
+      <textarea id="edit-msg-input" class="prompt-textarea" rows="6"></textarea>
+      <div class="modal-actions">
+        <button id="edit-msg-cancel" class="btn secondary" type="button">Annuler</button>
+        <button id="edit-msg-save" class="btn primary" type="button">Modifier et renvoyer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ explorateur de fichiers -->
+  <div id="files-overlay" class="modal-overlay hidden" data-testid="files-overlay">
+    <div class="modal files-modal" role="dialog" aria-modal="true" aria-label="Fichiers du workspace">
+      <div class="modal-head">
+        <div>
+          <div class="modal-eyebrow">Workspace</div>
+          <h2>Explorateur de fichiers</h2>
+        </div>
+        <button id="files-close" class="icon-btn" type="button" aria-label="Fermer">×</button>
+      </div>
+      <div class="files-layout">
+        <div class="files-side">
+          <div class="files-toolbar">
+            <button id="files-refresh" class="btn secondary small" type="button">Rafraîchir</button>
+            <button id="files-up" class="btn secondary small" type="button">Dossier parent</button>
+            <button id="files-new" class="btn secondary small" type="button">Nouveau</button>
+          </div>
+          <div id="files-list" class="files-list" data-testid="files-list"></div>
+        </div>
+        <div class="files-main">
+          <div class="files-path-row">
+            <input id="files-current" class="files-current" type="text" placeholder="chemin/du/fichier" aria-label="Chemin du fichier" spellcheck="false">
+            <button id="files-undo" class="btn secondary small" type="button" title="Annuler la dernière modification faite par l'agent">Annuler l'édition agent</button>
+            <button id="files-save" class="btn primary small" type="button">Enregistrer</button>
+          </div>
+          <textarea id="files-editor" class="files-editor" spellcheck="false" placeholder="Sélectionnez un fichier à gauche…"></textarea>
+        </div>
+      </div>
+      <div class="modal-actions between">
+        <span id="files-state" class="modal-desc"></span>
+        <button id="files-done" class="btn secondary" type="button">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ bibliothèque de prompts -->
+  <div id="prompts-overlay" class="modal-overlay hidden" data-testid="prompts-overlay">
+    <div class="modal memory-modal" role="dialog" aria-modal="true" aria-label="Prompts enregistrés">
+      <div class="modal-head">
+        <div>
+          <div class="modal-eyebrow">Bibliothèque</div>
+          <h2>Prompts enregistrés et historique</h2>
+        </div>
+        <button id="prompts-close" class="icon-btn" type="button" aria-label="Fermer">×</button>
+      </div>
+      <div class="prompt-form">
+        <input id="prompt-title" type="text" placeholder="Titre du prompt" maxlength="80">
+        <textarea id="prompt-content" class="prompt-textarea" rows="3" placeholder="Texte du prompt à réutiliser…"></textarea>
+        <button id="prompt-save" class="btn primary small" type="button">Enregistrer le prompt</button>
+      </div>
+      <div class="section-mini-label">Prompts enregistrés</div>
+      <div id="prompts-list" class="memory-list" data-testid="prompts-list"></div>
+      <div class="section-mini-label">Historique des prompts envoyés</div>
+      <div id="prompts-history" class="memory-list" data-testid="prompts-history"></div>
+      <div class="modal-actions between">
+        <button id="prompt-save-current" class="btn secondary small" type="button">Enregistrer le texte du composer</button>
+        <button id="prompts-done" class="btn secondary" type="button">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-box">Déposez pour importer dans <strong>workspace/imports</strong></div>
+  </div>
+
   <div id="toast" class="toast hidden" data-testid="toast" role="status"></div>
 
   <!-- ============================================================ modale éditeur de prompt système -->
@@ -403,7 +697,7 @@
         </div>
         <button id="system-prompt-close" class="icon-btn" data-testid="system-prompt-close" type="button" aria-label="Fermer">×</button>
       </div>
-      <p class="modal-desc">Modifiez les instructions fondamentales de Desk GPT. Les changements prennent effet immédiatement pour la prochaine mission.</p>
+      <p class="modal-desc">Modifiez les instructions fondamentales de <span data-app-name>Desk GPT</span>. Les changements prennent effet immédiatement pour la prochaine mission.</p>
       <div class="system-prompt-editor">
         <textarea id="system-prompt-content" data-testid="system-prompt-content" rows="20" spellcheck="false" aria-label="Contenu du prompt système"></textarea>
       </div>

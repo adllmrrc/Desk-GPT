@@ -13,6 +13,7 @@
     "test:ui": "node tests/ui.e2e.mjs",
     "test:ui:live": "node tests/buggy_moyenne.e2e.mjs",
     "test:ui:smoke": "node tests/ui-smoke.mjs",
+    "test:ui:vague4": "node tests/ui-vague4.e2e.mjs",
     "test:backend": ".venv\\Scripts\\python.exe -m pytest tests\\backend -q"
   },
   "devDependencies": {

@@ -33,6 +33,41 @@
     error: 'NOYAU · ERREUR',
   };
   const STORE = { theme: 'deskgpt.theme', effects: 'deskgpt.effects', sound: 'deskgpt.sound' };
+  // Identité de chaque mode : le mode sans limite (dark) renomme l'appli en Dark GPT.
+  const BRAND = {
+    neon: {
+      name: 'Desk GPT',
+      tag: '// ATELIER CRÉATIF · RÉDACTION & IDÉES',
+      subtitle: 'Mode Néon · création, rédaction et documents · 100 % local',
+      bootSub: 'NEXUS // ATELIER CRÉATIF',
+      specialtyLabel: 'ATELIER',
+      specialty: 'CRÉATION · RÉDACTION · DOCUMENTS',
+    },
+    matrix: {
+      name: 'Desk GPT',
+      tag: '// TERMINAL CODE · MODE MATRIX',
+      subtitle: 'Mode Matrix · spécialité code et terminal · 100 % local',
+      bootSub: 'NEXUS // TERMINAL CODE',
+      specialtyLabel: 'SPÉCIALITÉ',
+      specialty: 'CODE · TERMINAL · EXÉCUTION',
+    },
+    red: {
+      name: 'Desk GPT',
+      tag: '// CELLULE DE CRISE · SÉCURITÉ & AUDIT',
+      subtitle: 'Mode Alerte · spécialité sécurité et opérations · 100 % local',
+      bootSub: 'NEXUS // CELLULE DE CRISE',
+      specialtyLabel: 'UNITÉ',
+      specialty: 'SÉCURITÉ · AUDIT · OPÉRATIONS',
+    },
+    dark: {
+      name: 'Dark GPT',
+      tag: '// NEXUS-Ω · AUCUNE LIMITE · MODE MAXIMAL',
+      subtitle: 'Dark GPT · mode sans limite · tout reste sur ce PC',
+      bootSub: 'NEXUS // DARK GPT SANS LIMITE',
+      specialtyLabel: '',
+      specialty: '',
+    },
+  };
   const mqReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   // ------------------------------------------------------------------ helpers
@@ -241,6 +276,7 @@
     html.dataset.theme = next;
     if (opts.persist) storeSet(STORE.theme, next);
     updateThemeButtons();
+    applyBranding(next);
     if (window.desk && typeof window.desk.setUiTheme === 'function') {
       try {
         const p = window.desk.setUiTheme(next);
@@ -248,6 +284,7 @@
       } catch (_) {}
     }
     readPalette();
+    resetScene();
     if (!opts.silent && prev !== next) {
       triggerSweep();
       sound('theme');
@@ -256,6 +293,36 @@
       window.dispatchEvent(new CustomEvent('desk:theme', { detail: { theme: next } }));
     } catch (_) {}
     return next;
+  }
+
+  function applyBranding(theme) {
+    const brand = BRAND[theme] || BRAND.neon;
+    document.title = brand.name;
+    $$('[data-brand-name]').forEach((node) => {
+      node.textContent = brand.name.toUpperCase();
+    });
+    $$('[data-app-name]').forEach((node) => {
+      node.textContent = brand.name;
+    });
+    $$('[data-brand-tag]').forEach((node) => {
+      node.textContent = brand.tag;
+    });
+    const chatTitle = $('#chat-title');
+    if (chatTitle && /^(desk|dark) gpt$/i.test(String(chatTitle.textContent || '').trim())) {
+      chatTitle.textContent = brand.name;
+    }
+    $$('.msg-author').forEach((node) => {
+      if (/^(desk|dark) gpt$/i.test(String(node.textContent || '').trim())) node.textContent = brand.name;
+    });
+    $$('[data-brand-specialty]').forEach((node) => {
+      node.textContent = brand.specialty || '';
+    });
+    $$('[data-brand-specialty-label]').forEach((node) => {
+      node.textContent = brand.specialtyLabel || '';
+    });
+    const bootSub = $('.boot-brand-sub');
+    if (bootSub) bootSub.textContent = brand.bootSub;
+    html.dataset.brand = theme === 'dark' ? 'dark-gpt' : 'desk-gpt';
   }
 
   // ------------------------------------------------------------------ effets
@@ -624,6 +691,148 @@
     }
   }
 
+  // ------------------------------------------------------------------ scènes par thème (canvas)
+  const GLYPHS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEFΩλ<>/$#';
+  const SCENE_WORDS = ['NEXUS-Ω', 'Ω', '∞', 'NEXUS', 'ROOT', 'EXEC', '0xΩ', '//', 'ACCÈS', 'MAX'];
+  const M = { cols: [] };
+  const L = { glyphs: [], bars: [], barTimer: 0 };
+
+  function pickGlyph() {
+    return GLYPHS.charAt(Math.floor(Math.random() * GLYPHS.length));
+  }
+
+  function initMatrixScene() {
+    M.cols = [];
+    for (let x = 8; x < P.w; x += 17) {
+      M.cols.push({
+        x,
+        y: -Math.random() * P.h,
+        speed: 65 + Math.random() * 150,
+        glyph: pickGlyph(),
+        prev: pickGlyph(),
+        prev2: pickGlyph(),
+      });
+    }
+  }
+
+  function initLarpScene() {
+    L.glyphs = [];
+    L.bars = [];
+    L.barTimer = 0;
+    const count = currentEffects === 'max' ? 26 : 16;
+    for (let i = 0; i < count; i += 1) {
+      L.glyphs.push({
+        x: Math.random() * P.w,
+        y: Math.random() * P.h,
+        speed: 10 + Math.random() * 26,
+        text: SCENE_WORDS[Math.floor(Math.random() * SCENE_WORDS.length)],
+        alpha: 0.16 + Math.random() * 0.3,
+        size: 9 + Math.floor(Math.random() * 3) * 2,
+      });
+    }
+  }
+
+  function resetScene() {
+    M.cols = [];
+    L.glyphs = [];
+    L.bars = [];
+    if (P.ctx && P.w && P.h) P.ctx.clearRect(0, 0, P.w, P.h);
+    if (!P.w || !P.h) return;
+    if (currentTheme === 'matrix') initMatrixScene();
+    else if (currentTheme === 'dark') initLarpScene();
+  }
+
+  function drawMatrixRain(time, dt) {
+    const ctx = P.ctx;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, P.w, P.h);
+    if (!M.cols.length) initMatrixScene();
+    const rgb = (P.palette && P.palette[0] && P.palette[0].rgb) || [61, 255, 146];
+    ctx.font = '600 13px "JetBrains Mono", Consolas, monospace';
+    ctx.textBaseline = 'top';
+    const slowdown = isGenerating() ? 0.55 : 1;
+    for (let i = 0; i < M.cols.length; i += 1) {
+      const c = M.cols[i];
+      c.y += c.speed * dt * slowdown;
+      if (c.y > P.h + 36) {
+        c.y = -24;
+        c.x = (c.x + 17) % Math.max(17, P.w);
+        c.speed = 65 + Math.random() * 150;
+      }
+      if (Math.random() < dt * 5) {
+        c.prev2 = c.prev;
+        c.prev = c.glyph;
+        c.glyph = pickGlyph();
+      }
+      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.95)`;
+      ctx.fillText(c.glyph, c.x, c.y);
+      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.38)`;
+      ctx.fillText(c.prev, c.x, c.y - 15);
+      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.16)`;
+      ctx.fillText(c.prev2, c.x, c.y - 30);
+    }
+  }
+
+  function drawLarpScene(time, dt) {
+    const ctx = P.ctx;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, P.w, P.h);
+    if (!L.glyphs.length) initLarpScene();
+    const pal = P.palette && P.palette.length ? P.palette : [{ rgb: [255, 43, 74] }];
+    const red = pal[0].rgb;
+    const bone = (pal[1] || pal[0]).rgb;
+    ctx.textBaseline = 'top';
+    for (let i = 0; i < L.glyphs.length; i += 1) {
+      const g = L.glyphs[i];
+      g.y += g.speed * dt * (isGenerating() ? 0.5 : 1);
+      if (g.y > P.h + 18) {
+        g.y = -18;
+        g.x = Math.random() * P.w;
+        g.text = SCENE_WORDS[Math.floor(Math.random() * SCENE_WORDS.length)];
+      }
+      const flick = 0.65 + 0.35 * Math.sin(time * 1.7 + i);
+      ctx.font = `700 ${g.size}px "JetBrains Mono", Consolas, monospace`;
+      ctx.fillStyle = `rgba(${red[0]},${red[1]},${red[2]},${(g.alpha * flick).toFixed(3)})`;
+      ctx.fillText(g.text, g.x, g.y);
+    }
+    // Éclats de glitch horizontaux, façon transmission piratée.
+    L.barTimer -= dt;
+    if (L.barTimer <= 0) {
+      L.barTimer = 0.12 + Math.random() * 0.5;
+      L.bars.push({
+        x: Math.random() * P.w * 0.4,
+        y: Math.random() * P.h,
+        w: P.w * (0.15 + Math.random() * 0.55),
+        h: 1 + Math.floor(Math.random() * 4),
+        life: 0.06 + Math.random() * 0.12,
+        white: Math.random() < 0.3,
+      });
+    }
+    for (let i = L.bars.length - 1; i >= 0; i -= 1) {
+      const b = L.bars[i];
+      b.life -= dt;
+      if (b.life <= 0) {
+        L.bars.splice(i, 1);
+        continue;
+      }
+      const c = b.white ? bone : red;
+      ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${b.white ? 0.12 : 0.18})`;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+  }
+
+  function drawScene(time, dt) {
+    if (currentTheme === 'matrix') {
+      drawMatrixRain(time, dt);
+      return;
+    }
+    if (currentTheme === 'dark') {
+      drawLarpScene(time, dt);
+      return;
+    }
+    drawParticles(time, dt);
+  }
+
   function particlesFrame(ts) {
     if (!P.running) return;
     if (document.hidden || currentEffects === 'off') {
@@ -640,7 +849,7 @@
     const gap = ts - P.lastDraw;
     if (gap < 1000 / fps - 0.75) return;
     P.lastDraw = ts;
-    drawParticles(ts / 1000, Math.min(0.06, gap / 1000));
+    drawScene(ts / 1000, Math.min(0.06, gap / 1000));
   }
 
   // ------------------------------------------------------------------ onde lumineuse d'envoi
@@ -876,6 +1085,7 @@
     P.resizeTimer = setTimeout(() => {
       if (P.canvas && P.ctx) {
         setupCanvas();
+        resetScene();
         if (P.running) P.lastDraw = 0;
       }
     }, 120);
@@ -979,6 +1189,18 @@
     },
     getTheme() {
       return currentTheme;
+    },
+    getBrand() {
+      const brand = BRAND[currentTheme] || BRAND.neon;
+      return {
+        name: brand.name,
+        tag: brand.tag,
+        subtitle: brand.subtitle,
+        specialty: brand.specialty || '',
+      };
+    },
+    getAppName() {
+      return (BRAND[currentTheme] || BRAND.neon).name;
     },
     getEffects() {
       return currentEffects;

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import re
+import threading
+import time
 from pathlib import Path
 
 from . import config
@@ -27,6 +29,10 @@ def _is_under(path: Path, base: Path) -> bool:
 # Mode auto : accès complet au disque (comme un agent autonome). En mode manuel,
 # tous les chemins restent limités au dossier workspace.
 _FULL_ACCESS = False
+# Dossiers hors workspace explicitement autorisés (liste blanche).
+_ALLOWED_DIRS: list[Path] = []
+_OUTSIDE_EVENTS: list[dict] = []
+_OUTSIDE_LOCK = threading.Lock()
 
 
 def set_full_access(enabled: bool) -> None:
@@ -36,6 +42,68 @@ def set_full_access(enabled: bool) -> None:
 
 def is_full_access() -> bool:
     return _FULL_ACCESS
+
+
+def set_allowed_dirs(dirs: list[str] | None) -> list[str]:
+    """Définit la liste blanche de dossiers accessibles hors workspace."""
+    global _ALLOWED_DIRS
+    out: list[Path] = []
+    for raw in dirs or []:
+        txt = str(raw or "").strip().strip('"')
+        if not txt:
+            continue
+        try:
+            out.append(Path(os.path.expanduser(txt)).resolve(strict=False))
+        except OSError:
+            continue
+    _ALLOWED_DIRS = out
+    return [str(p) for p in out]
+
+
+def get_allowed_dirs() -> list[str]:
+    return [str(p) for p in _ALLOWED_DIRS]
+
+
+def record_outside_access(path: str, mode: str) -> None:
+    """Journalise un accès hors workspace (lecture ou écriture) et l'expose au HUD."""
+    try:
+        from . import audit
+
+        audit.log("outside_access", path=str(path)[:300], mode=mode)
+    except Exception:
+        pass
+    with _OUTSIDE_LOCK:
+        _OUTSIDE_EVENTS.append({"path": str(path)[:300], "mode": mode, "ts": time.time()})
+        del _OUTSIDE_EVENTS[:-100]
+
+
+def outside_access_summary() -> dict:
+    with _OUTSIDE_LOCK:
+        events = list(_OUTSIDE_EVENTS)
+    return {"count": len(events), "recent": events[-5:]}
+
+
+def hard_block_reason(command: str) -> str | None:
+    """Commandes destructrices bloquées même en mode auto (aucune confirmation possible)."""
+    c = " " + " ".join(str(command or "").lower().split()) + " "
+    patterns = [
+        (r"\bformat(?:\.com)?\s+[a-z]:", "formatage d'un disque"),
+        (r"\b(shutdown|restart-computer|stop-computer)\b", "arrêt ou redémarrage du système"),
+        (r"\breg\s+(?:add|delete)\s+(?:hklm|hkcu|hkcr|hku|hkcc)", "modification du registre Windows"),
+        (r"\b(bcdedit|diskpart|vssadmin\s+delete|cipher\s+/w|wbadmin\s+delete)\b", "opération disque ou sauvegarde système"),
+        (r"\bremove-item\b[^\n]*(?:-recurse|-r\b)[^\n]*(?:[a-z]:[\\/]\s|\\windows|\\users\\?\s*$|'[a-z]:[\\/]'|\"[a-z]:[\\/]\")", "suppression récursive d'un disque ou dossier système"),
+        (r"\b(rm|del|erase|rd|rmdir)\b[^\n]*(?:-rf|-fr|-r\s+/s|/s\s+/q|/f\s+/s)[^\n]*(?:\s[a-z]:[\\/]\s*$|\s/(?:\s|$)|\\windows|\\users)", "suppression récursive système"),
+        (r"\bset-executionpolicy\s+(?:unrestricted|bypass)\b[^\n]*-scope\s+localmachine", "modification globale de la politique PowerShell"),
+        (r"\bgit\s+push\b[^\n]*--force", "push git forcé"),
+    ]
+    for pat, label in patterns:
+        if re.search(pat, c, flags=re.IGNORECASE):
+            return label
+    return None
+
+
+def _allowed(path: Path) -> bool:
+    return any(_is_under(path, base) for base in _ALLOWED_DIRS)
 
 
 def _protected_write_dirs() -> list[Path]:
@@ -97,13 +165,32 @@ def resolve_path(rel: str | None, *, must_exist: bool = False, for_write: bool =
             raise ToolError("Écriture refusée : dossier protégé (racine, dossier utilisateur, workspace ou système).")
         if must_exist and not resolved.exists():
             raise ToolError(f"Fichier ou dossier introuvable : {display_path(resolved)}")
+        if not _is_under(resolved, ws):
+            record_outside_access(str(resolved), "écriture" if for_write else "lecture")
         return resolved
 
     if raw.startswith("/") or raw.startswith("//") or _DRIVE_RE.match(raw) or raw.startswith("~"):
+        # Liste blanche : un chemin absolu sous un dossier autorisé reste permis.
+        expanded = os.path.expanduser(raw) if raw.startswith("~") else raw
+        candidate = Path(expanded).resolve(strict=False)
+        if _allowed(candidate):
+            if for_write and _is_protected_write(candidate):
+                raise ToolError("Écriture refusée : dossier protégé.")
+            if must_exist and not candidate.exists():
+                raise ToolError(f"Fichier ou dossier introuvable : {display_path(candidate)}")
+            record_outside_access(str(candidate), "écriture" if for_write else "lecture")
+            return candidate
         raise ToolError("Les chemins doivent être relatifs (pas de chemin absolu).")
 
     resolved = (ws / raw).resolve(strict=False)
     if not _is_under(resolved, ws):
+        if _allowed(resolved):
+            if for_write and _is_protected_write(resolved):
+                raise ToolError("Écriture refusée : dossier protégé.")
+            if must_exist and not resolved.exists():
+                raise ToolError(f"Fichier ou dossier introuvable : {display_path(resolved)}")
+            record_outside_access(str(resolved), "écriture" if for_write else "lecture")
+            return resolved
         raise ToolError("Accès refusé : ce chemin sort du dossier workspace.")
 
     rel_posix = resolved.relative_to(ws).as_posix()

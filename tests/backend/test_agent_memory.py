@@ -16,22 +16,31 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend import agent, config, tools  # noqa: E402
+from backend import ollama as ollama_module  # noqa: E402
 from backend.ollama import OllamaClient, OllamaError  # noqa: E402
 
 
 # --------------------------------------------------------------------------- config
 def test_memory_safe_defaults() -> None:
     assert config.NUM_CTX <= 4096
-    assert config.NUM_PREDICT <= 1024
+    assert config.NUM_PREDICT <= 4096
     assert 2000 <= config.MAX_HISTORY_CHARS <= 6000
     assert config.MAX_TOOL_RESULT_CHARS <= 1500
     assert config.MAX_TOOL_STEPS <= 10
     assert config.RETRY_ATTEMPTS >= 2
-    # Tool schemas must stay terse: they are sent on every call.
-    schema_chars = len(json.dumps(tools.TOOL_SPECS, ensure_ascii=False))
-    assert schema_chars < 5200, f"tool schemas too verbose: {schema_chars} chars"
+    # Only the core schemas are sent on every call -> keep them small and typed.
+    core_specs = tools.select_tool_specs()
+    schema_chars = len(json.dumps(core_specs, ensure_ascii=False))
+    assert schema_chars < 5200, f"core tool schemas too verbose: {schema_chars} chars"
     names = {t["function"]["name"] for t in tools.TOOL_SPECS}
-    assert {"read_file", "edit_file", "run_command", "write_file"} <= names
+    core_names = {t["function"]["name"] for t in core_specs}
+    assert {"read_file", "edit_file", "run_command", "write_file", "load_tools"} <= core_names
+    assert core_names < names  # extra tools exist but are not sent by default
+    for spec in tools.TOOL_SPECS:
+        params = spec["function"]["parameters"]
+        assert params.get("type") == "object", spec["function"]["name"]
+        for key, prop in params.get("properties", {}).items():
+            assert "type" in prop, (spec["function"]["name"], key)
 
 
 # --------------------------------------------------------------------------- fit
@@ -96,6 +105,36 @@ def test_fit_messages_group_tool_exchange_is_atomic() -> None:
     # If the assistant tool call is present, its tool reply must be too.
     if any(m.get("tool_calls") for m in out):
         assert any(m["role"] == "tool" for m in out)
+
+
+def test_fit_messages_always_keeps_latest_user_message() -> None:
+    """Regression: dropping the user task broke the qwen35 chat template."""
+    system = _msg("system", "sys")
+    user = _msg("user", "Corrige le projet miniboutique " + "t" * 100)
+    msgs = [system, user]
+    for i in range(6):
+        msgs.append(
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": f"f{i}.py"}}}],
+            }
+        )
+        msgs.append(
+            {"role": "tool", "content": json.dumps({"ok": True, "summary": f"lu {i}", "output": "o" * 900})}
+        )
+    nudge = _msg("user", "Passe à l'action maintenant.", _synthetic=True)
+    msgs.append(_msg("assistant", "Je continue."))
+    msgs.append(nudge)
+    out = agent._fit_messages(msgs, budget=2500)
+    roles = [m["role"] for m in out]
+    assert roles[0] == "system"
+    assert roles[1] == "user"
+    user_texts = [m["content"] for m in out if m["role"] == "user"]
+    # La vraie tâche reste présente, même si le plus récent message user est un nudge.
+    assert any(t.startswith("Corrige le projet miniboutique") for t in user_texts)
+    assert "Passe à l'action maintenant." in user_texts
+    assert any(m["role"] == "tool" and "lu 5" in m["content"] for m in out)
 
 
 def test_compress_tool_history_keeps_newest_and_shrinks_older() -> None:
@@ -237,6 +276,67 @@ def test_is_memory_error() -> None:
     ):
         assert OllamaClient._is_memory_error(s) is True, s
     assert OllamaClient._is_memory_error("invalid model name") is False
+    template_err = (
+        "------------\nWhile executing CallExpression at line 79, column 24 in source:\n"
+        "No user query found in messages."
+    )
+    assert OllamaClient._is_memory_error(template_err) is False
+
+
+def test_http_500_template_error_is_not_retried(monkeypatch) -> None:
+    client = OllamaClient()
+    body = json.dumps(
+        {
+            "error": "------------\nWhile executing CallExpression at line 79, column 24 in source:\n"
+            "No user query found in messages."
+        }
+    )
+
+    class _Resp:
+        status_code = 500
+        text = body
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(client, "_is_model_loaded", lambda: True)
+    monkeypatch.setattr(ollama_module.requests, "post", lambda *a, **k: _Resp())
+    with pytest.raises(OllamaError) as excinfo:
+        client._chat_stream_once(
+            [{"role": "system", "content": "sys"}, {"role": "assistant", "content": "x"}],
+            [],
+            threading.Event(),
+            lambda d: None,
+        )
+    assert excinfo.value.retryable is False
+    assert "gabarit" in str(excinfo.value).lower()
+
+
+def test_chat_stream_strips_internal_message_keys(monkeypatch) -> None:
+    client = OllamaClient()
+    captured: dict = {}
+
+    class _Resp:
+        status_code = 500
+        text = "{}"
+
+        def close(self):
+            pass
+
+    def fake_post(url, json=None, **kwargs):
+        captured["payload"] = json
+        return _Resp()
+
+    monkeypatch.setattr(client, "_is_model_loaded", lambda: True)
+    monkeypatch.setattr(ollama_module.requests, "post", fake_post)
+    with pytest.raises(OllamaError):
+        client._chat_stream_once(
+            [{"role": "user", "content": "salut", "_synthetic": True}],
+            [],
+            threading.Event(),
+            lambda d: None,
+        )
+    assert captured["payload"]["messages"] == [{"role": "user", "content": "salut"}]
 
 
 def test_chat_stream_retries_cleanly_after_memory_error(monkeypatch) -> None:
@@ -288,6 +388,31 @@ def test_chat_stream_does_not_retry_after_streaming_text(monkeypatch) -> None:
             [{"role": "user", "content": "x"}], [], threading.Event(), lambda d: None
         )
     assert unloaded == []
+
+
+def test_invalid_tool_args_retry_keeps_full_predict(monkeypatch) -> None:
+    client = OllamaClient()
+    seen_attempts: list[int] = []
+
+    def fake_once(messages, tool_defs, cancel_event, on_delta, attempt=0):
+        seen_attempts.append(attempt)
+        if len(seen_attempts) == 1:
+            raise OllamaError(
+                "Ollama n'a pas pu générer la réponse. Détail : llama-server returned "
+                "invalid tool call arguments for edit_file: unexpected end of JSON input",
+                retryable=True,
+            )
+        return "ok", [], {}
+
+    monkeypatch.setattr(client, "_chat_stream_once", fake_once)
+    monkeypatch.setattr(client, "unload_model", lambda: True)
+    monkeypatch.setattr(client, "_sleep_cancellable", lambda seconds, ev: None)
+    text, _calls, _stats = client.chat_stream(
+        [{"role": "user", "content": "x"}], [], threading.Event(), lambda d: None,
+        retry_messages=lambda attempt: [{"role": "user", "content": "x"}],
+    )
+    assert text == "ok"
+    assert seen_attempts == [0, 0]
 
 
 def test_chat_stream_gives_up_after_attempts(monkeypatch) -> None:

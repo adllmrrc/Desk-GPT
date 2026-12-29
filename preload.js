@@ -28,11 +28,13 @@ contextBridge.exposeInMainWorld('desk', {
   openWorkspace: () => ipcRenderer.invoke('desk:open-workspace'),
   openExternal: (url) => ipcRenderer.invoke('desk:open-external', url),
   copyText: (text) => ipcRenderer.invoke('desk:copy-text', text),
+  notify: (title, body) => ipcRenderer.invoke('desk:notify', { title, body }),
+  setTrayStatus: (text) => ipcRenderer.invoke('desk:tray-status', { text }),
   sysStats: () => ipcRenderer.invoke('desk:sys-stats'),
   setUiTheme: (theme) => ipcRenderer.invoke('desk:ui-theme', theme),
   mode: {
     get: () => ipcRenderer.invoke('desk:mode-get', {}),
-    set: (enabled) => ipcRenderer.invoke('desk:mode-set', { enabled }),
+    set: (params) => ipcRenderer.invoke('desk:mode-set', params && typeof params === 'object' ? params : { enabled: Boolean(params) }),
   },
   api: {
     status: () => ipcRenderer.invoke('desk:api-status', {}),

@@ -144,6 +144,10 @@ class OllamaClient:
     @staticmethod
     def _is_memory_error(message: str) -> bool:
         m = (message or "").lower()
+        # Erreur de gabarit de chat (template) : ce n'est pas un manque de
+        # mémoire, un retry ne sert à rien.
+        if "while executing" in m or "no user query found" in m:
+            return False
         return any(
             k in m
             for k in (
@@ -169,6 +173,28 @@ class OllamaClient:
                 raise CancelledRun()
             time.sleep(0.1)
 
+    def list_models(self) -> list[str]:
+        """Liste les modèles installés dans Ollama."""
+        try:
+            resp = requests.get(f"{self.base_url}/api/tags", timeout=5)
+            resp.raise_for_status()
+            data = resp.json()
+            return [str(m.get("name") or m.get("model") or "") for m in (data.get("models") or []) if m.get("name") or m.get("model")]
+        except Exception:
+            return []
+
+    def prewarm(self) -> bool:
+        """Préchauffe le modèle actif (chargement VRAM + prompt cache) sans générer de texte."""
+        try:
+            resp = requests.post(
+                f"{self.base_url}/api/generate",
+                json={"model": self.model, "prompt": "", "keep_alive": "15m", "stream": False},
+                timeout=(3, 120),
+            )
+            return resp.status_code == 200
+        except Exception:
+            return False
+
     def chat_stream(
         self,
         messages: list[dict[str, Any]],
@@ -187,12 +213,18 @@ class OllamaClient:
         """
         attempts = max(1, config.RETRY_ATTEMPTS)
         last_exc: OllamaError | None = None
+        full_predict = False
         for attempt in range(attempts):
             if cancel_event.is_set():
                 raise CancelledRun()
             call_messages = messages if attempt == 0 or retry_messages is None else retry_messages(attempt)
             try:
-                return self._chat_stream_once(call_messages, tools, cancel_event, on_delta, attempt=attempt)
+                # Un appel d'outil tronqué (JSON invalide) n'est pas un manque
+                # de mémoire : réduire num_predict couperait encore plus tôt.
+                pass_attempt = 0 if full_predict else attempt
+                return self._chat_stream_once(
+                    call_messages, tools, cancel_event, on_delta, attempt=pass_attempt
+                )
             except OllamaError as exc:
                 last_exc = exc
                 if attempt >= attempts - 1 or not exc.retryable:
@@ -204,6 +236,8 @@ class OllamaClient:
                         on_retry(attempt + 1, str(exc))
                     except Exception:
                         pass
+                err_low = str(exc).lower()
+                full_predict = "invalid tool call" in err_low or "unexpected end of json" in err_low
                 self._sleep_cancellable(1.2 * (2 ** attempt), cancel_event)
         raise last_exc or OllamaError("Ollama n'a pas pu générer la réponse.")
 
@@ -216,19 +250,24 @@ class OllamaClient:
         attempt: int = 0,
     ) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
         num_predict = config.NUM_PREDICT if attempt == 0 else max(256, config.NUM_PREDICT // 2)
+        # Les clés internes ("_synthetic", …) ne partent jamais vers l'API.
+        clean_messages = [
+            {k: v for k, v in m.items() if not str(k).startswith("_")}
+            for m in messages
+        ]
         payload: dict[str, Any] = {
             "model": self.model,
-            "messages": messages,
+            "messages": clean_messages,
             "tools": tools,
             "stream": True,
             "think": False,
             "options": {
                 "num_ctx": config.NUM_CTX,
                 "num_predict": num_predict,
-                "temperature": 0.6,
+                "temperature": config.TEMPERATURE,
                 "top_p": 0.85,
                 "top_k": 20,
-                "presence_penalty": 1.0,
+                "presence_penalty": config.PRESENCE_PENALTY,
             },
         }
         if cancel_event.is_set():
@@ -272,6 +311,13 @@ class OllamaClient:
                     pass
                 if resp.status_code >= 500:
                     detail = f" Détail : {body[:400]}" if body else ""
+                    low_body = body.lower()
+                    if "while executing" in low_body or "no user query found" in low_body:
+                        raise OllamaError(
+                            "Ollama n'a pas pu préparer la requête (erreur de gabarit du modèle)."
+                            + detail,
+                            retryable=False,
+                        )
                     raise OllamaError(
                         "Ollama n'a pas pu générer la réponse (mémoire insuffisante ou erreur du moteur local)."
                         + detail,
@@ -317,8 +363,16 @@ class OllamaClient:
                         try:
                             args = json.loads(args) if args.strip() else {}
                         except json.JSONDecodeError:
-                            args = {"_raw": args}
-                            invalid_args = True
+                            # Appel tronqué ou mal formé : tentative de réparation locale.
+                            from .extras import repair_json
+
+                            repaired = repair_json(args)
+                            if isinstance(repaired, dict):
+                                args = repaired
+                                invalid_args = False
+                            else:
+                                args = {"_raw": args}
+                                invalid_args = True
                     if not isinstance(args, dict):
                         args = {}
                         invalid_args = True
