@@ -234,6 +234,15 @@ TOOL_REGISTRY: dict[str, dict[str, Any]] = {
 # Outils dont les actions sont destructives : jamais de retry automatique.
 DESTRUCTIVE_TOOLS = {"delete_path", "git_commit", "git_revert", "git_restore_file", "memory_clear"}
 
+# Outils qui demandent eux-mêmes une confirmation détaillée (commande exacte,
+# aperçu du diff, fichiers touchés...) via ctx.request_approval. Pour eux,
+# execute() ne doit pas afficher en plus une confirmation générique.
+DETAILED_APPROVAL_TOOLS = frozenset({
+    "apply_patch", "browser_check", "create_document", "delete_path", "edit_file",
+    "edit_files", "git_commit", "git_restore_file", "git_revert", "rename_symbol",
+    "run_command", "run_tests", "web_read", "web_search", "write_file",
+})
+
 # Outils bloqués en mode simulation (aucune action réelle).
 _DRY_RUN_TOOLS = {
     "write_file", "edit_file", "edit_files", "rename_symbol", "delete_path",
@@ -648,7 +657,10 @@ class ToolExecutor:
             "exact": f"{name}",
             "target": str(args.get("path", args.get("command", args.get("symbol", ""))))[:120],
         }
-        if risk in ("write", "command", "danger") or name in DESTRUCTIVE_TOOLS:
+        if (
+            (risk in ("write", "command", "danger") or name in DESTRUCTIVE_TOOLS)
+            and name not in DETAILED_APPROVAL_TOOLS
+        ):
             approved = self._ask(ctx, action)
             if not approved:
                 conv_id = getattr(ctx, "conversation_id", None) if ctx else None
