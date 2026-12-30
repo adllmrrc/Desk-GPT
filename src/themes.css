@@ -808,3 +808,8 @@ html[data-theme="red"] .theme-specialty-label {
 }
 
 
+
+/* Petites fenêtres : le badge de spécialité cède la place au contenu. */
+@media (max-width: 1040px), (max-height: 720px) {
+  .theme-specialty { display: none !important; }
+}

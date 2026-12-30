@@ -16,6 +16,9 @@ const T = (id) => `[data-testid="${id}"]`;
 
 const app = await electron.launch({ executablePath, args: [ROOT], cwd: ROOT, env: { ...process.env, DESK_GPT_DEV: '0' }, timeout: 60000 });
 const page = await app.firstWindow({ timeout: 30000 });
+// Préférences réelles de l'utilisateur : remises à la fin pour ne pas changer son thème.
+const savedTheme = await page.evaluate(() => window.localStorage.getItem('deskgpt.theme')).catch(() => null);
+const savedEffects = await page.evaluate(() => window.localStorage.getItem('deskgpt.effects')).catch(() => null);
 const logs = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.type() + ': ' + m.text()); });
 page.on('pageerror', (e) => logs.push('PAGEERROR: ' + e.message));
@@ -319,5 +322,13 @@ try {
   const problems = report.layout.filter((l) => l.issues.length);
   console.log(`\nRésumé : ${report.shots.length} captures, ${report.layout.length} contrôles de mise en page, ${problems.length} avec problèmes, ${logs.length} message(s) console.`);
   if (logs.length) console.log('Console :', logs.slice(0, 10));
+  try {
+    await page.evaluate(([theme, effects]) => {
+      if (theme !== null) window.localStorage.setItem('deskgpt.theme', theme);
+      else window.localStorage.removeItem('deskgpt.theme');
+      if (effects !== null) window.localStorage.setItem('deskgpt.effects', effects);
+      else window.localStorage.removeItem('deskgpt.effects');
+    }, [savedTheme, savedEffects]);
+  } catch (_) {}
   await app.close();
 }

@@ -1376,3 +1376,20 @@ mark.find-hit.current { background: var(--accent-2, #3ddc97); color: #06120c; }
 .drop-overlay { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; background: rgba(6, 10, 14, 0.78); pointer-events: none; }
 .drop-box { border: 2px dashed var(--accent-2); border-radius: 16px; padding: 28px 36px; font-family: var(--font-mono); font-size: 14px; color: var(--text); text-align: center; background: rgba(10, 16, 22, 0.9); }
 .audit-btn.has-alert { border-color: var(--danger); color: var(--danger); }
+
+/* ---- HUD compact : garde les contrôles visibles quand la fenêtre est étroite ---- */
+@media (max-width: 1460px) {
+  .hud-chip#chip-model, .hud-chip--step, .hud-chip--clock { display: none; }
+  .hud-select { max-width: 140px; }
+}
+@media (max-width: 1220px) {
+  .hud-select { max-width: 100px; }
+  .hud-chip#chip-tps { display: none; }
+}
+@media (max-width: 1120px) {
+  .hud-select { max-width: 84px; }
+  .sound-btn .sound-label { display: none; }
+}
+@media (max-height: 720px) {
+  .empty-foot { display: none; }
+}
